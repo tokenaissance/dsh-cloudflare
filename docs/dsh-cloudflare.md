@@ -7,7 +7,7 @@
 
 ![DSH on Cloudflare — 目标架构 / 模块切分 / 落地路线](dsh-cloudflare.arch.png)
 
-*图：上＝三面一协议的目标架构，中＝192 行的切分，下＝S1→S2→S3 的落地路线。可编辑源：<https://app.excalidraw.com/s/9Zq6XgRe98z/48CDWwW7yTR>*
+*图：上＝三面一协议的目标架构，中＝192 行的切分，下＝存储落法 L1→L2→L3（图上标为 S1→S2→S3）。编号含义见 [`docs/glossary.md`](glossary.md)。可编辑源：<https://app.excalidraw.com/s/9Zq6XgRe98z/48CDWwW7yTR>*
 
 ---
 
@@ -205,16 +205,18 @@ Browser ─TLS─> Worker（Access/自有 IdP；**每沙箱一个子域**）
 
 ---
 
-## 6. 存储：`$DSH_HOME` 的三种落法
+## 6. 存储：`$DSH_HOME` 的三种落法（L1/L2/L3）
+
+> 下文原用 S1/S2/S3，已改称 **L1/L2/L3**（layout），避免与现行架构阶段 S2/S3、以及 §10 的排期阶段 P1–P4 混淆；映射见 [`docs/glossary.md`](glossary.md)。
 
 | 落法 | 做法 | 优点 | 缺点 | 建议 |
 |---|---|---|---|---|
-| **S1 盘 + R2 同步** | 回合结束/定时 rsync 到 R2（manifest + 逐文件 PUT + 水位 + 跳过 node_modules）；启动按需拉回 | 0 改动、增量、可审计 | 同步窗口内丢写；需要"刷盘"触发点 | **B 的第一版** |
-| **S2 快照** | `snapshotContainer()` + `start({containerSnapshot})` | 一条 API、整盘、含依赖 | **public beta**、30 天、不存内存/进程/挂载（`/run` 未点名 ❓）；**仅 `durable_object` policy 支持**（`default` 已弃用、不能创建/恢复）；不可变、不可跨镜像、无 list/delete API、beta 期免费、不支持 jurisdiction | 与 S1 并用：S1 是真相，S2 是加速；且是"beta 依赖 beta" |
-| **S3 换 `sessionPersistence` 后端** | 会话事件写 DO SQLite / R2；容器只是缓存 | 容器可随时丢 | 要重表达代号/迁移/独占发布/`flock` 租约；实例间仍需单写者 | **规模化后的正解** |
+| **L1 盘 + R2 同步** | 回合结束/定时 rsync 到 R2（manifest + 逐文件 PUT + 水位 + 跳过 node_modules）；启动按需拉回 | 0 改动、增量、可审计 | 同步窗口内丢写；需要"刷盘"触发点 | **B 的第一版** |
+| **L2 快照** | `snapshotContainer()` + `start({containerSnapshot})` | 一条 API、整盘、含依赖 | **public beta**、30 天、不存内存/进程/挂载（`/run` 未点名 ❓）；**仅 `durable_object` policy 支持**（`default` 已弃用、不能创建/恢复）；不可变、不可跨镜像、无 list/delete API、beta 期免费、不支持 jurisdiction | 与 L1 并用：L1 是真相，L2 是加速；且是"beta 依赖 beta" |
+| **L3 换 `sessionPersistence` 后端** | 会话事件写 DO SQLite / R2；容器只是缓存 | 容器可随时丢 | 要重表达代号/迁移/独占发布/`flock` 租约；实例间仍需单写者 | **规模化后的正解** |
 
 补充：
-- **`flock` 是硬约束**：会话目录的租约是内核 flock，R2-FUSE 上没有等价物；所以"S1/S3 二选一"，没有"直接把 home 放对象存储"这条捷径。
+- **`flock` 是硬约束**：会话目录的租约是内核 flock，R2-FUSE 上没有等价物；所以"L1/L3 二选一"，没有"直接把 home 放对象存储"这条捷径。
 - **上限要对齐**：参考实现的坑是"容器能写到 1 GiB 才拒绝、R2 只备份 50 MB"，中间地带"能写、不报错、不备份"。同步器必须显式 `skipped` 并把上限写进产品文案。
 - **附件走 R2 直传**（预签名），不要穿 DO（DO 内存 128 MB 级）。
 - **web profile 的 SQLite 是 `:memory:`**，所以没有"要持久化的 db 文件"这回事；要同步的是 sessions/storages/attachments/credentials/profiles。
@@ -281,16 +283,16 @@ Browser ─TLS─> Worker（Access/自有 IdP；**每沙箱一个子域**）
 - 验收：①SPA 与 `/api/remote.mux` 全通 ②一个 turn 的流式连续 ③`destroy()` 后重连能恢复会话列表 ④DO 不出现"6 条出站连接"打满。
 
 **P2（1 周）`$DSH_HOME` 耐久**
-- S1（R2 同步 + 按需拉回），可选叠 S2。
+- L1（R2 同步 + 按需拉回），可选叠 L2。
 - 验收：①写 200 MB 后 `destroy()`，新实例恢复可续 ②超上限显式 `skipped` ③恢复 p95 < 5 s（只拉当前会话）。
-- 反证：同步窗口内丢写不可接受 → 提前上 S3。
+- 反证：同步窗口内丢写不可接受 → 提前上 L3（即现行 S2）。
 
 **P3（1 周）出网与密钥**
 - `interceptOutboundHttp` 把模型域名指向 WorkerEntrypoint 注入 AI Gateway token；容器 env 只留占位符。
 - 验收：①容器内 `env | grep -i key` 无真 key ②10 个 turn 全成功 ③未白名单域名不可达 ④gateway 侧可见请求。
 
 **P4（2–3 周）规模化**
-- S3（`sessionPersistence` 后端）、配额/`MAX_LIVE`、计费对账（`settle-pending` 形状）、Workflows 承接长任务、区域 placement。
+- L3（`sessionPersistence` 后端，即现行 S2）、配额/`MAX_LIVE`、计费对账（`settle-pending` 形状）、Workflows 承接长任务、区域 placement。
 - 验收：①容器随时被杀不丢会话 ②并发 50 会话的成本曲线 ③turn 中途驱逐能续跑或明确报错。
 
 **任何 remote provider 的验收清单**（直接抄上游 E2B 重引入条件）：共享文件/进程坐标、策略落地、有界传输保留、控制进度独立、精确闭流、受管取消、断连不重放。
@@ -301,7 +303,7 @@ Browser ─TLS─> Worker（Access/自有 IdP；**每沙箱一个子域**）
 
 **会咬人的**
 1. **磁盘临时 + 快照 beta + policy 前提**：B 的唯一单点；快照只在 `durable_object` policy 下可用（`default` 已弃用、不能创建/恢复），且不可变、不可跨镜像、无 list/delete API、靠 30 天 TTL。
-2. **`flock` 租约**：决定了 home 不能放对象存储，S3 后端必须自己实现租约。
+2. **`flock` 租约**：决定了 home 不能放对象存储，L3 后端必须自己实现租约。
 3. **部署会换 warm 实例（视 policy）**：`default` 已弃用，部署按 rollout（10%→100%，逐实例 SIGTERM 最多等 15 min）替换运行中实例；只有 `durable_object` 才是"应用决定何时换"。镜像版本与 DO 代码短期错配是常态，要 `/version` + 兼容窗口。
 4. **"打开页面就不睡"**：WS 保活 = 计费，要有"离开即断"。
 5. **容器 root 无约束**：`durable_object` 策略下 `exec` 的 `user` **不降权**（文档明说）→ 只能一租户一容器。
@@ -309,7 +311,7 @@ Browser ─TLS─> Worker（Access/自有 IdP；**每沙箱一个子域**）
 7. **6 条出站连接/请求**：DO 同时反代 WS + 反代 HTTP + 写 R2 + 调模型时容易踩。
 8. **插件安装**：用户装插件要 pnpm + 网络 + 可写目录，`$DSH_HOME` 的持久化预算要给够。
 9. **出网只认 HTTP/HTTPS**：`enableInternet:false` 下 `git+ssh`/裸 TCP/任意端口全断；HTTPS 要在 entrypoint 装 CA；拦截每次 `start()` 后要重注册（否则静默断网）；白名单只有 64 个 hostname、单请求体 100 MiB。
-10. **S2 是 beta 依赖**：快照需要 `durable_object` policy（仍是 public beta，且 policy 不可变、换 policy 要重建应用与全部实例），快照本身也是 public beta；两者任一变化 S2 即不可用。
+10. **L2 快照是 beta 依赖**：快照需要 `durable_object` policy（仍是 public beta，且 policy 不可变、换 policy 要重建应用与全部实例），快照本身也是 public beta；两者任一变化 S2 即不可用。
 
 **未核实（别当结论）**
 - dsh 在 CF 容器里的启动耗时、内存峰值、镜像体积。
