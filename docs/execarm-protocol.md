@@ -4,6 +4,12 @@
 **基线**：DSH 文档基线 `0.2.2-alpha.2` @ `5bda6f45`；源码引用按本地 checkout `0.2.2-rc.3` @ `39163dd3`（`/home/dell/src/deepseek-harness`）核对，未逐行比对两版，行号以 rc.3 为准。Cloudflare 事实取自本仓库 `docs/dsh-cloudflare.md`（2026-11 官方文档）。
 **记号**：✅ 直证 ｜ 📄 自述 ｜ ⚠️ 推断 ｜ ❓ 未核实。
 
+> **这是什么**：ExecArm 是 **S3 执行面**的一个组件——跑在 Cloudflare Container 里的 Node helper，持有真实的 `fs` / 进程 / PTY 能力，供 Durable Object 里的 kernel 远程调用。它不是现成开源项目，是本设计稿定义的名字与协议。
+>
+> **为什么需要**：`container.exec` 只给 stdin/stdout/stderr 三条流、没有额外 fd；`output()` 会把输出全量放进 DO 内存；DSH 的 PTC/`run_code` 需要独立于程序 stdout 的控制通道（E2B provider 被上游删掉的原因）。所以把"执行"做成一个自带两条 WS 的 helper，而不是塞进 `exec` 的标准流。
+>
+> **现在在哪**：设计稿，未实现；S3 按 Gate 0 结论**不排期**。S2 里没有 ExecArm——容器里跑的是完整 `dsh --profile web`；这份协议只在 S3 成立时启用。协议细节从 §1 开始。
+
 ## 目录
 
 - [0. 摘要](#0-摘要)
