@@ -1,5 +1,7 @@
 #!/bin/sh
 # DSH refuses wildcard bind addresses; bind the container's own interface.
+# The WorkspaceDO forwards with the tenant authority (or `container` when it
+# has no handle), so `--trusted-host` is supplied through DSH_TRUSTED_HOST.
 # Any explicit args are executed as-is (debug/ops): `docker run image dsh --version`.
 set -eu
 if [ "$#" -gt 0 ]; then
