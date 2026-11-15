@@ -90,6 +90,7 @@ CREATE TABLE billing_events (
 - 域名：`BASE_DOMAIN=tokenaissance.com`；控制台 `app.tokenaissance.com`、API `api.tokenaissance.com`、租户 `<handle>.tokenaissance.com`；`app/api/www/admin/assets/dsh/new/blog/stats/mail/status/support` 为保留子域；未知 handle 回退模板。better-auth session cookie 域 `.tokenaissance.com`，`app.` 与 `<handle>.` 共用一次登录（代价：cookie 会发给该域下所有子域）。
 - Worker 校验 session → `accounts.handle` → `WorkspaceDO`；容器侧 `/v1` 仍用 HMAC 服务令牌（`S2_SERVICE_SECRET`），与 better-auth 无关。
 - DSH 自己的 launch token 是**进程级**的（启动时打印 `?token=`，凭据签名在容器内的 `client-connection/browser-session`）：`WorkspaceDO` 从容器输出捕获 token，**在服务端**完成 `GET /?token=…` 交换，拿到 `Set-Cookie`（cookie 名 = `前缀 + base64url(sha256(authority))`，`HttpOnly; SameSite=Strict; Path=/`）后**只在 DO 内存里保存 cookie**，对每个转发请求（HTTP + WS）注入该 cookie。
+- **转发前剥掉 better-auth cookie**：租户子域转发到容器时，`Cookie` 头只保留 DSH cookie（由 DO 注入），better-auth session 不能进容器——容器里跑的是 agent 的任意代码。
 - **token 与 DSH cookie 都不进浏览器 URL**：浏览器只持有 better-auth session；token 不出 WorkspaceDO，也不写日志。容器重启后旧 cookie 失效，DO 重新捕获+交换；转发收到 401 时先重试一次交换，仍失败则重启容器。
 - 因此 DSH 子域的认证链是：**better-auth（浏览器↔Worker）→ DSH cookie（Worker↔容器，DO 持有）**，两层互不替代，且都不出现在用户侧 URL 里。
 
