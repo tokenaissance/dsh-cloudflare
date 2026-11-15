@@ -75,3 +75,15 @@ app.example                 -> Worker（Access 鉴权、落地页、/health、/v
 4. **出网白名单**：128 entry = 最多 64 hostname，git/npm/API 要收敛。
 5. **版本偏斜**：部署会替换运行中实例（按 policy），需要 `/version` 与兼容窗口。
 6. **Access 与子域**：通配 DNS + 每子域证书/Access 应用；cookie 域与 `SameSite` 需实测（❓）。
+
+## 7. 复核发现（2026-11-15）
+
+对着代码与 Cloudflare 事实复核 S2/S3 方案，发现 5 处需要修正或补设计：
+
+1. **provider → Worker 的鉴权缺口（S2 必须补）**：Worker 当前只信任 `cf-access-authenticated-user-email`（浏览器请求带）。容器侧 provider 调 `/v1/*` 时没有这个头，会 401。需要**每容器服务令牌**：`WorkspaceDO` 启动容器时签发 `DSH_S2_TOKEN`（HMAC 或 KV 记录），Worker 校验后映射回用户；令牌随容器停止作废。
+2. **provider 出网（S2 的 W3 依赖）**：`enableInternet=false` 时，容器调 `api.app.example/v1` 也是出站 HTTP，必须落在 `interceptOutboundHttp` 白名单里、并让容器信任 Cloudflare CA；拦截在容器停止后失效、每次 start 重注册。W0/W1 可以先用 `enableInternet=true` 跑通，W3 再收紧。
+3. **工作区文件不在 W2 覆盖范围**：W2 只备份 `$DSH_HOME`；agent 实际编辑的目录（worktree）也在容器临时盘上。容器重启会丢改动。需要单独的工作区持久化（R2 快照/恢复，或按会话从 git 重新拉取），并在 UI 上说明。
+4. **`profiles/node_modules` 跳过的前提**：若 R2 备份沿用"跳过 node_modules"，容器镜像必须**预装** profile 依赖（v1 的 `bundle-s2` + dsh 全局包），否则恢复后 dsh 起不来。v1 不做运行时装插件，可跳过用户级 node_modules，但要写进镜像与备份文档。
+5. **单写者租约尚未实现**：`SessionDO` 只有事件表，没有 `writers`/epoch 栅栏；provider 的 `open(write)` 必须在 DO 里原子占位、`close` 释放，第二写者返回 `SessionAlreadyOwnedError`。S2 切主前补上。
+
+S3 复核：架构与 ExecArm 协议一致（控制 WS + 数据 WS、有界输出、断连不重放）；但 **S3 同样需要工作区持久化**（ExecArm 容器也是临时的），且 S3 v1 放弃运行时装插件。S3 仍按 Gate 0 结论不排期。
