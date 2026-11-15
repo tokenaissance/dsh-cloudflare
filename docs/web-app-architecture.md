@@ -1,0 +1,77 @@
+# dsh-cloudflare 的 web app 架构
+
+> **定位**：`dsh-cloudflare` 是 DSH on Cloudflare 的产品仓库：一个 Cloudflare web app，用户在浏览器里使用装在容器中的 `dsh --profile web`，持久面按 **S2** 放在 Durable Objects / R2 / KV。
+> **实现**：自研，`s2/` 是 runtime provider 包 + Worker/DO。本文只定形状与取舍。
+> **记号**：✅ 直证 ｜ 📄 自述 ｜ ⚠️ 推断 ｜ ❓ 未核实。
+
+## 0. 一页结论
+
+1. **两个 origin**：`app.example`（产品面：落地页、登录回调、健康检查、管理入口）与 `<handle>.app.example`（用户工作区，DSH 自带 SPA + `/api` + `/api/remote.mux`）。
+2. **一个用户两个 DO**：`SessionDO`（会话事件表，永不唤醒容器）与 `WorkspaceDO`（持有唯一容器，`getTcpPort(8080).fetch(request)` 原样反代 HTTP + WS）。
+3. **一用户一容器**，会话在容器内多路复用；容器空闲 15 min 停，`alarm` 在 turn 中保活。
+4. **持久面**：会话事件 → `SessionDO` SQLite；附件/spill → R2；设置/凭据 → DO KV + Worker Secrets；计费/账户 → 后置（v1 留 TODO）。
+5. **认证**：Cloudflare Access 终止在 Worker 前，Worker 只信任 `cf-access-authenticated-user-email`；DSH 自己的 cookie 绑在子域 authority 上，Worker 透传 Host/Origin 即可。
+6. **路由**：Worker 按 Host 分流；静态资源由 Assets 提供；`/v1/*` 是容器侧 provider 回调的控制面 API。
+
+## 1. 目标形态
+
+```
+app.example                 -> Worker（Access 鉴权、落地页、/health、/v1 控制面）
+<handle>.app.example        -> Worker -> WorkspaceDO -> Container(dsh --profile web)
+```
+
+- 产品面 v1 只保留：落地页、`/health`、Access 登录后的跳转；账户/计费/控制台后置，不在 v1。
+- 工作区面完全由 DSH 提供：SPA、`/api`、`/plugins/*`、`/api/remote.mux`（WS）。
+- 多租户边界：容器 root 不降权（Cloudflare 文档明确），所以**一租户一容器**是硬边界。
+
+## 2. 请求路径
+
+1. 浏览器 → `https://<handle>.app.example`（Access 校验后带用户邮箱头）。
+2. Worker：校验 `cf-access-authenticated-user-email`；按 host 取 handle；`WORKSPACE.idFromName("ws:"+handle)`。
+3. `WorkspaceDO`：确保容器已启动（`@cloudflare/containers` 的 `Container` 基类负责 start/sleep），然后 `fetch(request)` 原样转给容器 8080。
+4. 容器内 `dsh --profile web`：处理 SPA、REST、WS mux；工具在容器内执行。
+5. 容器侧 provider → `https://api.app.example/v1/*` → Worker → `SessionDO`（事件）/ R2（blob）/ KV（凭据）。
+6. 模型出网：容器 `enableInternet=false`，只经 Worker 的出网代理（后续 W3）注入 AI Gateway token。
+
+## 3. 组件
+
+| 组件 | 职责 | 状态 |
+|---|---|---|
+| Worker（`s2/worker/src/index.ts`） | 鉴权、Host 分流、`/v1` 控制面 | v1 已写 |
+| `SessionDO`（`session-do.ts`） | 会话事件表（SQLite）、`expectedNextSeq` CAS、列表 | v1 已写 |
+| `WorkspaceDO`（`workspace-do.ts`） | 容器生命周期、HTTP/WS 反代、alarm 保活 | v1 已写 |
+| Container 镜像（`containers/dsh/Dockerfile`） | node:24 + dsh，entrypoint `dsh web` | v1 已写 |
+| `s2/packages/session-persistence-do` | `ctx.sessionPersistence` provider | 接口骨架，TODO |
+| `s2/packages/attachment-r2` / `spill-r2` | 附件 / spill 的 R2 provider | 接口骨架，TODO |
+| `s2/packages/credentials-kv` / `storage-do` | 凭据 / 存储 provider | 接口骨架，TODO |
+| 出网代理（Worker） | 白名单 + 注入 AI Gateway token | 未写（W3） |
+| R2 备份（W2） | `$DSH_HOME` 快照/恢复 | 未写 |
+
+## 4. 关键决策
+
+- **a. 前端用自研极简壳**：工作区 UI 就是 DSH 的 SPA；产品面 v1 只有落地页 + 跳转，等需要账户/计费时再单独加一个轻量控制台。
+- **b. 子域而非路径前缀**：DSH 的 SPA、WS、cookie 都按单 origin 设计；`<handle>.app.example` 用通配 DNS + Access，避免 base path 与 WS 路径的坑。
+- **c. 一用户一容器**：容器 root 不降权、冷启动 1–3 s，一会话一容器是 10 倍冷启动换 DSH 已做的多路复用，不划算。
+- **d. 认证**：Access 负责身份；Worker 不解析 DSH cookie；DSH 自己的 cookie 在子域生效。
+- **e. 持久面分工**：DO SQLite（事件、单写者）+ R2（附件/spill/大事件/备份）+ KV/Secrets（设置、凭据）；D1 只在将来做账户/计费时引入。
+- **f. 出网**：只 HTTP/HTTPS 可拦截；`enableInternet=false` 时 git+ssh、裸 TCP 全断，所以容器内 git 必须走 https + token，npm 走代理。
+
+## 5. 落地顺序
+
+| 阶段 | 内容 | 验收 |
+|---|---|---|
+| W0 | Worker + SessionDO + WorkspaceDO + 容器镜像 | `wrangler dev` 下 `/v1/sessions` 可读写；子域请求到达 DSH |
+| W1 | 容器反代 + Access 登录 | 浏览器打开子域能看到 DSH SPA，WS mux 正常 |
+| W2 | `$DSH_HOME` → R2 备份/恢复 | 容器被停后重启，会话列表与历史仍在 |
+| W3 | provider 接上（S2a 影子写 → S2c 切主） | 事件同时写 DO 与本地，切主后 DO 是唯一真相 |
+| W4 | 出网代理 + 密钥注入 | 容器内无真 key，未白名单域名不可达 |
+| W5 | 账户/计费/控制台（后置） | 多租户开户、配额、账单 |
+
+## 6. 风险
+
+1. **快照依赖**：容器快照只在 `durable_object` policy 下可用且是 public beta，只当缓存，不作为持久层。
+2. **容器被停**：丢进程态（PTY、job、在跑的 turn），历史在 DO；UI 要如实提示。
+3. **冷启动**：1–3 s 容器 + dsh 启动时间未实测（❓），首字节预算按 3–8 s 设计。
+4. **出网白名单**：128 entry = 最多 64 hostname，git/npm/API 要收敛。
+5. **版本偏斜**：部署会替换运行中实例（按 policy），需要 `/version` 与兼容窗口。
+6. **Access 与子域**：通配 DNS + 每子域证书/Access 应用；cookie 域与 `SameSite` 需实测（❓）。

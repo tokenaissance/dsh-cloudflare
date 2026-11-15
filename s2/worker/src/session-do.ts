@@ -1,6 +1,6 @@
 /**
- * Session event table in Durable Object SQLite (see docs/do-sqlite-schema.md).
- * Single writer is the DO itself; `expectedNextSeq` gives optimistic CAS.
+ * Session event table in Durable Object SQLite (docs/do-sqlite-schema.md).
+ * The DO is the single writer; `expectedNextSeq` is an optimistic CAS.
  */
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS sessions (
@@ -21,12 +21,10 @@ CREATE TABLE IF NOT EXISTS events (
 );
 `
 
-interface SessionRow {
-  id: string
-  header: string
-  format_version: number
-  next_seq: number
-  revision: string
+type SessionRow = { id: string; header: string; format_version: number; next_seq: number; revision: string }
+
+function json(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
 }
 
 export class SessionDO implements DurableObject {
@@ -41,12 +39,30 @@ export class SessionDO implements DurableObject {
     const url = new URL(request.url)
     const parts = url.pathname.split('/').filter(Boolean) // v1 sessions :id ...
     const id = parts[2] ? decodeURIComponent(parts[2]) : undefined
-    if (!id) return json({ error: 'session id required' }, 400)
     const tail = parts[3]
+
+    // GET /v1/sessions — list (no pagination in the contract; see schema doc §10)
+    if (!id && request.method === 'GET') {
+      const rows = this.sql.exec('SELECT id, header, format_version, next_seq, revision FROM sessions ORDER BY updated_at DESC LIMIT 500').toArray() as SessionRow[]
+      return json({ sessions: rows.map((r) => ({ id: r.id, header: JSON.parse(r.header), nextSeq: r.next_seq, formatVersion: r.format_version })) })
+    }
+    if (!id) return json({ error: 'session id required' }, 400)
 
     if (!tail && request.method === 'GET') {
       const row = this.sql.exec('SELECT id, header, format_version, next_seq, revision FROM sessions WHERE id = ?', id).toArray()[0] as SessionRow | undefined
-      return row ? json({ id: row.id, header: JSON.parse(row.header), nextSeq: row.next_seq, formatVersion: row.format_version, revision: row.revision }) : json(null, 404)
+      return row
+        ? json({ id: row.id, header: JSON.parse(row.header), nextSeq: row.next_seq, formatVersion: row.format_version, revision: row.revision })
+        : json(null, 404)
+    }
+
+    if (!tail && request.method === 'PUT') {
+      // create: header + format version; idempotent on the same header.
+      const body = (await request.json()) as { header: unknown; formatVersion: number }
+      this.sql.exec(
+        'INSERT INTO sessions (id, header, format_version, next_seq, revision, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?, ?) ON CONFLICT(id) DO NOTHING',
+        id, JSON.stringify(body.header), body.formatVersion, '', Date.now(), Date.now(),
+      )
+      return json({ id })
     }
 
     if (tail === 'events' && request.method === 'POST') {
@@ -54,8 +70,6 @@ export class SessionDO implements DurableObject {
       const row = this.sql.exec('SELECT next_seq FROM sessions WHERE id = ?', id).toArray()[0] as { next_seq: number } | undefined
       const current = row?.next_seq ?? 0
       if (body.expectedNextSeq !== undefined && body.expectedNextSeq !== current) return json({ error: 'seq-conflict', nextSeq: current }, 409)
-      this.sql.exec('INSERT INTO sessions (id, header, format_version, next_seq, revision, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET next_seq = excluded.next_seq, updated_at = excluded.updated_at',
-        id, '{}', 4, current, '', Date.now(), Date.now())
       let seq = current
       for (const event of body.events) {
         this.sql.exec('INSERT OR IGNORE INTO events (session_id, seq, type, body) VALUES (?, ?, ?, ?)', id, seq, event.type, JSON.stringify(event))
@@ -75,8 +89,4 @@ export class SessionDO implements DurableObject {
 
     return json({ error: 'not found' }, 404)
   }
-}
-
-function json(value: unknown, status = 200): Response {
-  return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
 }

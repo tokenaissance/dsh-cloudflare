@@ -1,17 +1,33 @@
-name = "dsh-cloudflare-s2"
+name = "dsh-cloudflare"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
 
-# One Durable Object per user; it owns the session event table (SQLite).
+# One SessionDO per user (event table), one WorkspaceDO per user (container).
 [durable_objects]
-bindings = [{ name = "SESSION", class_name = "SessionDO" }]
+bindings = [
+  { name = "SESSION", class_name = "SessionDO" },
+  { name = "WORKSPACE", class_name = "WorkspaceDO" },
+]
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["SessionDO"]
+new_sqlite_classes = ["SessionDO", "WorkspaceDO"]
+
+# dsh --profile web runs inside this container.
+[[containers]]
+class_name = "WorkspaceDO"
+image = "./containers/dsh/Dockerfile"
+instance_type = "lite"
+max_instances = 1
 
 [[r2_buckets]]
 binding = "BLOBS"
-bucket_name = "dsh-cloudflare-s2-blobs"
+bucket_name = "dsh-cloudflare-blobs"
 
-# TODO: containers binding for the dsh container (dsh --profile web).
+[[kv_namespaces]]
+binding = "CREDENTIALS"
+id = "TODO-replace-with-real-kv-id"
+
+[vars]
+BASE_DOMAIN = "dsh.example"

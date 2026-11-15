@@ -2,7 +2,7 @@
 
 DSH on Cloudflare 的 **S2 运行时包**：把持久面搬出容器（会话事件 → DO SQLite，附件/spill → R2，设置/凭据 → DO KV / Worker Secrets），容器里继续跑完整 `dsh --profile web`。
 
-> 状态：骨架（skeleton）。接口签名按 DSH `0.2.2-rc.3` 的 seam 写，实现体是 TODO；未编译、未部署。
+> 状态：v1。`s2/worker` 是裸 Worker + Access + DSH SPA（Worker + SessionDO + WorkspaceDO + 容器镜像），provider 包仍是接口骨架；未编译、未部署。
 > 设计依据：`tokenaissance/dsh-cloudflare` 仓库的 `docs/dsh-cloudflare.md`、`docs/do-sqlite-schema.md`、`docs/execarm-protocol.md`、`docs/cloudflare-facts-2026-11.md`。
 
 ## 为什么不用改 DSH 源码
