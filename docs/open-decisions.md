@@ -11,8 +11,8 @@
 | A3 | better-auth 登录方式 | email/password / Google / GitHub；邮箱验证（Resend） | 先 email/password + 邮箱验证；OAuth 后加 |
 | A4 | DSH token 交界的 authority | DO 转发 Host=`container`（现方案）/ 透传真实 Host | 先 `container`；`--trusted-host`/`--public-url` 用真实域名，实测 WS |
 | A5 | 数据前缀切换（**已定**） | — | 现在就切 `u/<email>` → `a/<uid>`；`WorkspaceDO` 的 id 用 `ws:<uid>`（handle 只做路由查表） |
-| A6 | 模板裁剪 | 保留 marketing/blog/guest-post/ads/taxonomy / 删 | 删营销模块，只留 auth/account/billing/admin |
-| A7 | 旧 agent 运行时清理 | 模板自带的 `AgentSession`/`Sandbox`/`ExecEgressGateway` DO 与 `/agent` 路由 | 全删，`/agent` → 302 到 `<handle>` 子域 |
+| A6 | 模板裁剪（**已定：不删**） | — | **全量保留** marketing/blog/guest-post/ads/taxonomy 等模块，不做裁剪；只做功能开关/导航隐藏，不删代码 |
+| A7 | 旧 agent 运行时清理 | 模板自带的 `AgentSession`/`Sandbox`/`ExecEgressGateway` DO 与 `/agent` 路由 | 保留还是删除待定（与 A6 的“全量保留”原则相关） |
 
 ## B. 配额与计量（V2-M1）
 
