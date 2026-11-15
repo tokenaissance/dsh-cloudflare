@@ -71,3 +71,18 @@ pnpm smoke                       # = bash scripts/smoke-sessions.sh：wrangler d
 
 `worker/src/workspace-do.ts` 的 `[[containers]]` 路径（容器启动、TCP 端口转发）只能部署后在
 Cloudflare 上验证，本地冒烟覆盖不到。
+
+## 镜像构建与验证（2026-11-15）
+
+`worker/containers/dsh` 构建成功：**352 s（5 分 52 s）**、镜像 **1.33 GB**（`node:24-bookworm-slim` + `dsh@0.2.2-rc.1`，654 个 npm 包）。
+
+验证：
+- `dsh --version` → `0.2.2-rc.1`
+- `hostname -i` 在容器里返回具体 IP（entrypoint 用它做 `--host`）
+- `dsh web --help` 含 `--host/--port/--no-open/--public-url/--trusted-host`
+- `--host 0.0.0.0` 与 `--host ::` 都 **exit 1**（DSH 明确拒绝 wildcard，证实 entrypoint 必须取具体地址）
+- 起容器后 `GET /` → 401，`GET /?token=…` → 303，无需额外初始化
+
+注意：
+- entrypoint 现在支持参数透传（`docker run image dsh --version` 直接执行；无参数时起 `dsh web`）。
+- npm 安装时跳过了 5 个 install script（node-pty/koffi 等）；node-pty 的 `prebuilds/linux-x64/pty.node` 已随包发布，`dsh web` 可正常启动。若后续 PTY/子进程异常，用 `npm i -g --allow-scripts=<list>` 重建镜像。
