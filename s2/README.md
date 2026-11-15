@@ -90,3 +90,12 @@ Cloudflare 上验证，本地冒烟覆盖不到。
 注意：
 - entrypoint 现在支持参数透传（`docker run image dsh --version` 直接执行；无参数时起 `dsh web`）。
 - npm 安装时跳过了 5 个 install script（node-pty/koffi 等）；node-pty 的 `prebuilds/linux-x64/pty.node` 已随包发布，`dsh web` 可正常启动。若后续 PTY/子进程异常，用 `npm i -g --allow-scripts=<list>` 重建镜像。
+
+
+## 工作区与 profile 恢复（v1）
+
+`WorkspaceDO` 启动容器时传 `DSH_S2_RESTORE=1`、`DSH_S2_WORKSPACE=/workspace` 和 `DSH_S2_TOKEN`：
+
+- `dsh-restore.sh`：冷启动先从 `GET /v1/blobs/workspace/snapshot.tar.gz` 解到 `/workspace`，再拉 `profile/cordis.patch.yml` 到 `$DSH_HOME/profiles/web/`（read-only v1）。
+- `dsh-snapshot.sh`：`tar czf` 当前 `/workspace` 后 `PUT /v1/blobs/workspace/snapshot.tar.gz`（agent/用户手动或定期调用；25 MiB 上限）。
+- 两个脚本已随镜像安装到 `/usr/local/bin/`；本地可用 mock 控制面验证（见提交记录）。

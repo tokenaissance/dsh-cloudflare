@@ -53,6 +53,10 @@ export class WorkspaceDO extends DurableObject<Env> {
         enableInternet: false,
         env: {
           DSH_S2_ENDPOINT: `https://api.${this.env.BASE_DOMAIN}`,
+          // Restore workspace + read-only profile before dsh starts, and keep
+          // the agent's working tree inside /workspace.
+          DSH_S2_RESTORE: '1',
+          DSH_S2_WORKSPACE: '/workspace',
           ...(token ? { DSH_S2_TOKEN: token } : {}),
         },
       })

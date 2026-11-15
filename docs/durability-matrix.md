@@ -9,8 +9,8 @@
 | 类别 | 状态 |
 |---|---|
 | 会话事件日志 / 投影缓存 / storage kv / 附件 / spill / 凭据 | **已覆盖**（provider 落到 DO SQLite、R2、KV） |
-| 用户 profile 配置（模型默认、MCP、插件开关） | **缺口**（config-editor 写 `profiles/<name>/cordis.patch.yml`，容器重启即丢） |
-| 工作区文件（agent 编辑的仓库） | **缺口**（不在 `$DSH_HOME`，需 R2 快照） |
+| 用户 profile 配置（模型默认、MCP、插件开关） | **v1 只读 + R2 快照**（`dsh-restore.sh` 拉 `profile/cordis.patch.yml`；编辑暂不开放） |
+| 工作区文件（agent 编辑的仓库） | **已实现**（`dsh-snapshot.sh` 上传 tar.gz，`dsh-restore.sh` 冷启恢复） |
 | `$DSH_HOME/env`（手工导出的密钥） | **半缺口**（应改 Worker Secrets，不落容器盘） |
 | DO SQLite 10 GB / KV 最终一致 / 事件归档 | **约束**（见 §4） |
 | 日志 / 匿名 ID / 浏览器草稿 | **无需持久**或可重建 |
@@ -36,18 +36,18 @@
 
 ## 2. 覆盖缺口
 
-### 2.1 用户 profile 配置（P1，影响"设置能否跨容器保留"）
+### 2.1 用户 profile 配置（v1 只读，已实现）
 
 - `config-editor` 把设置写进 `profiles/<name>/cordis.patch.yml`；`plugin-manager` 还写 `package.json`/`.plugin-manager/`。
-- 容器停止后这些文件消失；S2 镜像里只有**构建时**的 profile。
-- **修法（二选一）**：
-  - **v1 只读**：配置进镜像，UI 不提供设置编辑（成本最低；需在文档和 UI 明确）。
-  - **v2 可写**：`WorkspaceDO` 启动时从 R2 `u/<user>/profile/` 拉快照到 `profiles/web/`，设置变更时上传（事件 → 写 R2）；恢复顺序：先 profile，再 `$DSH_HOME`，再工作区。
+- v1：容器冷启动时 `dsh-restore.sh` 从 R2 拉 `u/<user>/profile/cordis.patch.yml` 覆盖到 `$DSH_HOME/profiles/web/`；**UI 不开放设置编辑**（配置以镜像 + 该快照为准）。
+- v2（未做）：设置变更时把 `cordis.patch.yml` 上传回 R2，支持在线编辑。
 
-### 2.2 工作区文件（P1，影响"代码/产物是否丢"）
+### 2.2 工作区文件（v1 已实现 tar 快照）
 
-- agent 编辑的仓库在工作目录，不在 `$DSH_HOME`；W2 只备份 home 不够。
-- **修法**：每个会话/用户一个 R2 前缀 + manifest（文件列表 + mtime + hash），容器停止前/定期快照；启动时恢复（或按会话 `git clone`）。
+- agent 编辑的仓库在 `/workspace`，不在 `$DSH_HOME`。
+- 冷启动：`dsh-restore.sh` 从 R2 拉 `u/<user>/workspace/snapshot.tar.gz` 解到 `/workspace`（无快照则空工作区）。
+- 上传：容器内 `dsh-snapshot.sh`（agent 或用户在停止前/定期调用）→ `/v1/blobs/workspace/snapshot.tar.gz`；R2 侧按用户前缀隔离。
+- 限制：单文件 25 MiB（blob 上限）——大仓库需要 manifest + 分片（v2）。
 
 ### 2.3 `$DSH_HOME/env`（P1/P2，安全）
 
