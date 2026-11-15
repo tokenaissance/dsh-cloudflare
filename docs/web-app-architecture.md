@@ -80,6 +80,8 @@ app.example                 -> Worker（Access 鉴权、落地页、/health、/v
 
 ## 7. 复核发现（2026-11-15）
 
+> 数据持久化覆盖矩阵见 [`docs/durability-matrix.md`](./durability-matrix.md)。
+
 > 完整复核（cs-infra + clean-architecture）见 [`docs/reviews/2026-11-15-s2-s3-review.md`](./reviews/2026-11-15-s2-s3-review.md)；结论 **pass**（P0 全关，P1 见该文）。
 
 对着代码与 Cloudflare 事实复核 S2/S3 方案，共发现 7 处：5 处待补（下），2 处已修（本节末）。
