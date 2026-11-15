@@ -8,16 +8,12 @@
  * Auth: Cloudflare Access terminates in front and injects
  * `cf-access-authenticated-user-email`; the Worker trusts that header.
  */
+import type { Env } from './env'
+
 export { SessionDO } from './session-do'
 export { WorkspaceDO } from './workspace-do'
 
-export interface Env {
-  SESSION: DurableObjectNamespace
-  WORKSPACE: DurableObjectNamespace
-  BLOBS: R2Bucket
-  CREDENTIALS: KVNamespace
-  BASE_DOMAIN: string
-}
+export type { Env }
 
 function userOf(request: Request): string | null {
   const email = request.headers.get('cf-access-authenticated-user-email')

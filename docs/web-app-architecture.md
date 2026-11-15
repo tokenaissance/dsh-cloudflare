@@ -8,7 +8,7 @@
 
 1. **两个 origin**：`app.example`（产品面：落地页、登录回调、健康检查、管理入口）与 `<handle>.app.example`（用户工作区，DSH 自带 SPA + `/api` + `/api/remote.mux`）。
 2. **一个用户两个 DO**：`SessionDO`（会话事件表，永不唤醒容器）与 `WorkspaceDO`（持有唯一容器，`getTcpPort(8080).fetch(request)` 原样反代 HTTP + WS）。
-3. **一用户一容器**，会话在容器内多路复用；容器空闲 15 min 停，`alarm` 在 turn 中保活。
+3. **一用户一容器**，会话在容器内多路复用；`setInactivityTimeout(15 min)` 在无请求时停容器，WS/HTTP 活跃即保活（v1 不用 alarm 兜底，后续如需长 turn 再加）。
 4. **持久面**：会话事件 → `SessionDO` SQLite；附件/spill → R2；设置/凭据 → DO KV + Worker Secrets；计费/账户 → 后置（v1 留 TODO）。
 5. **认证**：Cloudflare Access 终止在 Worker 前，Worker 只信任 `cf-access-authenticated-user-email`；DSH 自己的 cookie 绑在子域 authority 上，Worker 透传 Host/Origin 即可。
 6. **路由**：Worker 按 Host 分流；静态资源由 Assets 提供；`/v1/*` 是容器侧 provider 回调的控制面 API。
@@ -39,8 +39,8 @@ app.example                 -> Worker（Access 鉴权、落地页、/health、/v
 |---|---|---|
 | Worker（`s2/worker/src/index.ts`） | 鉴权、Host 分流、`/v1` 控制面 | v1 已写 |
 | `SessionDO`（`session-do.ts`） | 会话事件表（SQLite）、`expectedNextSeq` CAS、列表 | v1 已写 |
-| `WorkspaceDO`（`workspace-do.ts`） | 容器生命周期、HTTP/WS 反代、alarm 保活 | v1 已写 |
-| Container 镜像（`containers/dsh/Dockerfile`） | node:24 + dsh，entrypoint `dsh web` | v1 已写 |
+| `WorkspaceDO`（`workspace-do.ts`） | `DurableObject` + `ctx.container`：start / `setInactivityTimeout` / `getTcpPort(8080).fetch`（HTTP + WS），健康探测 | v1 已写 |
+| Container 镜像（`containers/dsh/Dockerfile`） | node:24 + dsh `0.2.2-rc.1`，entrypoint `dsh web --port 8080` | v1 已写 |
 | `s2/packages/session-persistence-do` | `ctx.sessionPersistence` provider | 接口骨架，TODO |
 | `s2/packages/attachment-r2` / `spill-r2` | 附件 / spill 的 R2 provider | 接口骨架，TODO |
 | `s2/packages/credentials-kv` / `storage-do` | 凭据 / 存储 provider | 接口骨架，TODO |
@@ -85,5 +85,10 @@ app.example                 -> Worker（Access 鉴权、落地页、/health、/v
 3. **工作区文件不在 W2 覆盖范围**：W2 只备份 `$DSH_HOME`；agent 实际编辑的目录（worktree）也在容器临时盘上。容器重启会丢改动。需要单独的工作区持久化（R2 快照/恢复，或按会话从 git 重新拉取），并在 UI 上说明。
 4. **`profiles/node_modules` 跳过的前提**：若 R2 备份沿用"跳过 node_modules"，容器镜像必须**预装** profile 依赖（v1 的 `bundle-s2` + dsh 全局包），否则恢复后 dsh 起不来。v1 不做运行时装插件，可跳过用户级 node_modules，但要写进镜像与备份文档。
 5. **单写者租约尚未实现**：`SessionDO` 只有事件表，没有 `writers`/epoch 栅栏；provider 的 `open(write)` 必须在 DO 里原子占位、`close` 释放，第二写者返回 `SessionAlreadyOwnedError`。S2 切主前补上。
+
+### 复核中已修复的两处实现错误
+
+6. **容器 API 用错**：`WorkspaceDO` 原来继承 `@cloudflare/containers` 的 `Container` 基类（`defaultPort`/`sleepAfter` 字段）。当前官方文档已是 **Durable Object Container API**：`DurableObject` + `ctx.container.start({image, instance, enableInternet, env})` + `setInactivityTimeout()` + `getTcpPort(8080).fetch()`；wrangler 配置也从 `[[migrations]]` 改为 `[exports.*]` + `scheduling_policy = "durable_object"` + `[containers.images.dsh]`。已按新 API 重写。
+7. **容器绑定地址非法**：DSH 的 `--host` 拒绝 wildcard（`0.0.0.0`，源码 `web-app/src/startup.ts`），原 Dockerfile 的 `ENTRYPOINT dsh web --host 0.0.0.0` 会直接报错。已改为 `entrypoint.sh` 用 `hostname -i` 取容器自身地址再启动。
 
 S3 复核：架构与 ExecArm 协议一致（控制 WS + 数据 WS、有界输出、断连不重放）；但 **S3 同样需要工作区持久化**（ExecArm 容器也是临时的），且 S3 v1 放弃运行时装插件。S3 仍按 Gate 0 结论不排期。

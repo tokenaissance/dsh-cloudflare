@@ -3,23 +3,30 @@ main = "src/index.ts"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
 
-# One SessionDO per user (event table), one WorkspaceDO per user (container).
-[durable_objects]
-bindings = [
-  { name = "SESSION", class_name = "SessionDO" },
-  { name = "WORKSPACE", class_name = "WorkspaceDO" },
-]
-
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["SessionDO", "WorkspaceDO"]
-
-# dsh --profile web runs inside this container.
+# One container-backed DO per user; the DO chooses the image at start().
 [[containers]]
 class_name = "WorkspaceDO"
-image = "./containers/dsh/Dockerfile"
-instance_type = "lite"
-max_instances = 1
+scheduling_policy = "durable_object"
+
+[containers.images.dsh]
+dockerfile = "./containers/dsh/Dockerfile"
+
+[[durable_objects.bindings]]
+name = "SESSION"
+class_name = "SessionDO"
+
+[[durable_objects.bindings]]
+name = "WORKSPACE"
+class_name = "WorkspaceDO"
+
+# `exports` (not `migrations`) declares the SQLite-backed DO classes.
+[exports.SessionDO]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.WorkspaceDO]
+type = "durable-object"
+storage = "sqlite"
 
 [[r2_buckets]]
 binding = "BLOBS"

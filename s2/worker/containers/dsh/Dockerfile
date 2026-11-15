@@ -15,4 +15,6 @@ RUN npm i -g @deepseek-ai/dsh@0.2.2-rc.1
 ENV HOME=/root \
     DSH_S2_ENDPOINT=https://api.dsh.example
 EXPOSE 8080
-ENTRYPOINT ["dsh", "web", "--no-open", "--host", "0.0.0.0", "--port", "8080"]
+COPY entrypoint.sh /usr/local/bin/dsh-entrypoint.sh
+RUN chmod +x /usr/local/bin/dsh-entrypoint.sh
+ENTRYPOINT ["sh", "/usr/local/bin/dsh-entrypoint.sh"]
