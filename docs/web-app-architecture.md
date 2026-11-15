@@ -4,7 +4,7 @@
 > **实现**：自研，`s2/` 是 runtime provider 包 + Worker/DO。本文只定形状与取舍。
 > **记号**：✅ 直证 ｜ 📄 自述 ｜ ⚠️ 推断 ｜ ❓ 未核实。
 
-> 术语（S1/S2/S3、V1/V2、W0–W5）见 [`docs/glossary.md`](./glossary.md)。
+> 术语（S1/S2/S3、V1/V2、W0–W5）见 [`docs/glossary.md`](./glossary.md)。产品化路线（账户/计费/控制台/配额）见 [`docs/v2-plan.md`](./v2-plan.md)。
 
 ## 0. 一页结论
 
