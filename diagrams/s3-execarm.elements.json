@@ -1,0 +1,783 @@
+[
+ {
+  "type": "cameraUpdate",
+  "width": 800,
+  "height": 600,
+  "x": 0,
+  "y": 0
+ },
+ {
+  "type": "text",
+  "id": "t-title",
+  "x": 40,
+  "y": 16,
+  "text": "DSH on Cloudflare - S3 Final (ExecArm): kernel in DO, execution arm in the container",
+  "fontSize": 20,
+  "strokeColor": "#343a40"
+ },
+ {
+  "type": "rectangle",
+  "id": "f1",
+  "x": 40,
+  "y": 56,
+  "width": 790,
+  "height": 112,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#f1f3f5",
+  "fillStyle": "solid",
+  "strokeColor": "#adb5bd"
+ },
+ {
+  "type": "text",
+  "id": "l1",
+  "x": 52,
+  "y": 62,
+  "text": "- Entry: Worker (identity / envelope / upgrade) + Assets (static plane)",
+  "fontSize": 15,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "rectangle",
+  "id": "b1",
+  "x": 60,
+  "y": 96,
+  "width": 140,
+  "height": 62,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "fillStyle": "solid",
+  "strokeColor": "#4a9eed",
+  "label": {
+   "text": "Browser / SPA",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "b2",
+  "x": 262,
+  "y": 96,
+  "width": 190,
+  "height": 62,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "fillStyle": "solid",
+  "strokeColor": "#4a9eed",
+  "label": {
+   "text": "Worker entry",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "b3",
+  "x": 520,
+  "y": 96,
+  "width": 160,
+  "height": 62,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "fillStyle": "solid",
+  "strokeColor": "#4a9eed",
+  "label": {
+   "text": "Assets",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a1",
+  "x": 204,
+  "y": 127,
+  "width": 54,
+  "height": 0,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    54,
+    0
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "HTTPS/WS",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a2",
+  "x": 456,
+  "y": 127,
+  "width": 60,
+  "height": 0,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    60,
+    0
+   ]
+  ],
+  "endArrowhead": "arrow"
+ },
+ {
+  "type": "rectangle",
+  "id": "f2",
+  "x": 40,
+  "y": 196,
+  "width": 790,
+  "height": 176,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#f1f3f5",
+  "fillStyle": "solid",
+  "strokeColor": "#adb5bd"
+ },
+ {
+  "type": "text",
+  "id": "l2",
+  "x": 52,
+  "y": 202,
+  "text": "- DO Kernel (one per workspace - always on - 72 pure-JS plugins)",
+  "fontSize": 15,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "rectangle",
+  "id": "k1",
+  "x": 60,
+  "y": 232,
+  "width": 230,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "fillStyle": "solid",
+  "strokeColor": "#8b5cf6",
+  "label": {
+   "text": "session + agent-loop",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "k2",
+  "x": 306,
+  "y": 232,
+  "width": 220,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "fillStyle": "solid",
+  "strokeColor": "#8b5cf6",
+  "label": {
+   "text": "tools / approval / jobs",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "k3",
+  "x": 542,
+  "y": 232,
+  "width": 230,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "fillStyle": "solid",
+  "strokeColor": "#8b5cf6",
+  "label": {
+   "text": "llm + compaction",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "k4",
+  "x": 60,
+  "y": 306,
+  "width": 230,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "fillStyle": "solid",
+  "strokeColor": "#8b5cf6",
+  "label": {
+   "text": "DO SQLite sessions/events",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "k5",
+  "x": 306,
+  "y": 306,
+  "width": 220,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "fillStyle": "solid",
+  "strokeColor": "#8b5cf6",
+  "label": {
+   "text": "exec seam: fs/subproc/pty",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "k6",
+  "x": 542,
+  "y": 306,
+  "width": 230,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "fillStyle": "solid",
+  "strokeColor": "#8b5cf6",
+  "label": {
+   "text": "alarm: eviction recovery /\nleases",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a3",
+  "x": 340,
+  "y": 162,
+  "width": 0,
+  "height": 64,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    64
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "stub.fetch()",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a4",
+  "x": 330,
+  "y": 376,
+  "width": 100,
+  "height": 72,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    100,
+    72
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "control WS - JSON-RPC",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a5",
+  "x": 560,
+  "y": 376,
+  "width": 60,
+  "height": 72,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    60,
+    72
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "startArrowhead": "arrow",
+  "strokeStyle": "dashed",
+  "label": {
+   "text": "data WS - binary frames",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "f3",
+  "x": 40,
+  "y": 452,
+  "width": 790,
+  "height": 120,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#f1f3f5",
+  "fillStyle": "solid",
+  "strokeColor": "#adb5bd"
+ },
+ {
+  "type": "text",
+  "id": "l3",
+  "x": 52,
+  "y": 458,
+  "text": "- DO ExecArm (one per user): WS upgrade + port proxy + container lifecycle",
+  "fontSize": 15,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "rectangle",
+  "id": "e1",
+  "x": 60,
+  "y": 488,
+  "width": 250,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#b2f2bb",
+  "fillStyle": "solid",
+  "strokeColor": "#22c55e",
+  "label": {
+   "text": "/v1/control + /v1/data upgrade",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "e2",
+  "x": 326,
+  "y": 488,
+  "width": 240,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#b2f2bb",
+  "fillStyle": "solid",
+  "strokeColor": "#22c55e",
+  "label": {
+   "text": "getTcpPort(8787) port proxy",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "e3",
+  "x": 582,
+  "y": 488,
+  "width": 190,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#b2f2bb",
+  "fillStyle": "solid",
+  "strokeColor": "#22c55e",
+  "label": {
+   "text": "start / sleep / lease",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a6",
+  "x": 600,
+  "y": 576,
+  "width": 100,
+  "height": 32,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    100,
+    32
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "exec starts helper only",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "f4",
+  "x": 40,
+  "y": 612,
+  "width": 790,
+  "height": 200,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#f1f3f5",
+  "fillStyle": "solid",
+  "strokeColor": "#adb5bd"
+ },
+ {
+  "type": "text",
+  "id": "l4",
+  "x": 52,
+  "y": 618,
+  "text": "- Container (one tenant per container): helper owns fds / process groups / PTY",
+  "fontSize": 15,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "rectangle",
+  "id": "c1",
+  "x": 60,
+  "y": 650,
+  "width": 200,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "fillStyle": "solid",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "ExecArm helper",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "c2",
+  "x": 276,
+  "y": 650,
+  "width": 220,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "fillStyle": "solid",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "fs.* / proc.* / pty.*",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "c3",
+  "x": 512,
+  "y": 650,
+  "width": 260,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "fillStyle": "solid",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "sandbox.confine always fail-closed",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "c4",
+  "x": 60,
+  "y": 728,
+  "width": 200,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "fillStyle": "solid",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "/workspace ephemeral disk",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "c5",
+  "x": 276,
+  "y": 728,
+  "width": 220,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "fillStyle": "solid",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "rg / git child procs -\nTERM→KILL",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "c6",
+  "x": 512,
+  "y": 728,
+  "width": 260,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "fillStyle": "solid",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "bounded collect tail + spill\noffset reads",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "text",
+  "id": "l5",
+  "x": 884,
+  "y": 196,
+  "text": "- Side: persistence / credentials / egress",
+  "fontSize": 15,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "rectangle",
+  "id": "r1",
+  "x": 890,
+  "y": 230,
+  "width": 250,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "fillStyle": "solid",
+  "strokeColor": "#4a9eed",
+  "label": {
+   "text": "R2 attachments / spill / skills",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "r2",
+  "x": 890,
+  "y": 316,
+  "width": 250,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "fillStyle": "solid",
+  "strokeColor": "#4a9eed",
+  "label": {
+   "text": "KV / Secrets settings -\ncredentials",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "r3",
+  "x": 890,
+  "y": 436,
+  "width": 250,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#c3fae8",
+  "fillStyle": "solid",
+  "strokeColor": "#0ca678",
+  "label": {
+   "text": "AI Gateway",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "r4",
+  "x": 890,
+  "y": 560,
+  "width": 250,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#c3fae8",
+  "fillStyle": "solid",
+  "strokeColor": "#0ca678",
+  "label": {
+   "text": "DeepSeek API",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "text",
+  "id": "n5",
+  "x": 890,
+  "y": 404,
+  "text": "egress: HTTP/HTTPS only (intercepted)",
+  "fontSize": 13,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "arrow",
+  "id": "a7",
+  "x": 836,
+  "y": 250,
+  "width": 50,
+  "height": 14,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    50,
+    14
+   ]
+  ],
+  "endArrowhead": "arrow"
+ },
+ {
+  "type": "arrow",
+  "id": "a8",
+  "x": 836,
+  "y": 330,
+  "width": 50,
+  "height": 18,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    50,
+    18
+   ]
+  ],
+  "endArrowhead": "arrow"
+ },
+ {
+  "type": "arrow",
+  "id": "a9",
+  "x": 836,
+  "y": 700,
+  "width": 50,
+  "height": -232,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    50,
+    -232
+   ]
+  ],
+  "endArrowhead": "arrow"
+ },
+ {
+  "type": "arrow",
+  "id": "a10",
+  "x": 1015,
+  "y": 504,
+  "width": 0,
+  "height": 52,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    52
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "HTTPS",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "text",
+  "id": "n1",
+  "x": 52,
+  "y": 824,
+  "text": "- Control plane / data plane split: control RPC never borrows program stdout (E2B's first cause of death)",
+  "fontSize": 13,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "text",
+  "id": "n2",
+  "x": 52,
+  "y": 846,
+  "text": "- 6 outbound connections per request → exactly 2 WSes (control + data)",
+  "fontSize": 13,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "text",
+  "id": "n3",
+  "x": 52,
+  "y": 868,
+  "text": "- container.exec output() lands in DO memory → stream while reading + bounded tail",
+  "fontSize": 13,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "text",
+  "id": "n4",
+  "x": 620,
+  "y": 824,
+  "text": "frame [u32 len][ch][seq][type][payload]",
+  "fontSize": 13,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "cameraUpdate",
+  "width": 1200,
+  "height": 900,
+  "x": 0,
+  "y": 0
+ }
+]

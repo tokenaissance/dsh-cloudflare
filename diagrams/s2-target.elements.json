@@ -1,0 +1,335 @@
+[
+ {
+  "type": "cameraUpdate",
+  "width": 800,
+  "height": 600,
+  "x": 0,
+  "y": 0
+ },
+ {
+  "type": "text",
+  "id": "t1",
+  "x": 36,
+  "y": 14,
+  "text": "DSH on Cloudflare - S2 Target Architecture",
+  "fontSize": 22
+ },
+ {
+  "type": "text",
+  "id": "t2",
+  "x": 36,
+  "y": 46,
+  "text": "Persistence in DO, execution in the container: container is disposable, history survives",
+  "fontSize": 14,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "rectangle",
+  "id": "br",
+  "x": 40,
+  "y": 96,
+  "width": 140,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "fillStyle": "solid",
+  "strokeColor": "#4a9eed",
+  "label": {
+   "text": "Browser / GUI",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "wk",
+  "x": 250,
+  "y": 96,
+  "width": 220,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "fillStyle": "solid",
+  "strokeColor": "#8b5cf6",
+  "label": {
+   "text": "Worker: auth / route / API",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "as",
+  "x": 540,
+  "y": 96,
+  "width": 220,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#e5dbff",
+  "fillStyle": "solid",
+  "strokeColor": "#8b5cf6",
+  "label": {
+   "text": "Assets: SPA + /plugins/*",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "do",
+  "x": 250,
+  "y": 226,
+  "width": 220,
+  "height": 140,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#b2f2bb",
+  "fillStyle": "solid",
+  "strokeColor": "#22c55e",
+  "label": {
+   "text": "DO Session (per user)\nEvent table (SQLite)\nSettings KV - alarm",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "r2",
+  "x": 540,
+  "y": 226,
+  "width": 220,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "fillStyle": "solid",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "R2: attachments / spill",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "ct",
+  "x": 250,
+  "y": 420,
+  "width": 220,
+  "height": 110,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#fff3bf",
+  "fillStyle": "solid",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "Container: dsh --profile\nweb sessionPersistence →\nDO tools / PTY / subprocess",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "ai",
+  "x": 540,
+  "y": 420,
+  "width": 220,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#c3fae8",
+  "fillStyle": "solid",
+  "strokeColor": "#22c55e",
+  "label": {
+   "text": "AI Gateway → DeepSeek",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a1",
+  "x": 180,
+  "y": 126,
+  "width": 70,
+  "height": 0,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    70,
+    0
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "HTTPS/WS",
+   "fontSize": 11
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a2",
+  "x": 360,
+  "y": 156,
+  "width": 0,
+  "height": 70,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    70
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "stub.fetch",
+   "fontSize": 11
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a3",
+  "x": 470,
+  "y": 126,
+  "width": 70,
+  "height": 0,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    70,
+    0
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "static",
+   "fontSize": 11
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a4",
+  "x": 470,
+  "y": 256,
+  "width": 70,
+  "height": 0,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    70,
+    0
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "files",
+   "fontSize": 11
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a5",
+  "x": 300,
+  "y": 366,
+  "width": 0,
+  "height": 54,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    54
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "reverse proxy",
+   "fontSize": 11
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a6",
+  "x": 420,
+  "y": 420,
+  "width": 0,
+  "height": -54,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    -54
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#22c55e",
+  "label": {
+   "text": "event append",
+   "fontSize": 11
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a7",
+  "x": 470,
+  "y": 450,
+  "width": 70,
+  "height": 0,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    70,
+    0
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#22c55e",
+  "label": {
+   "text": "HTTP(S)",
+   "fontSize": 11
+  }
+ },
+ {
+  "type": "text",
+  "id": "n1",
+  "x": 36,
+  "y": 566,
+  "text": "Constraints: snapshots need the durable_object policy (public beta); egress is HTTP/HTTPS only",
+  "fontSize": 12,
+  "strokeColor": "#9ca3af"
+ },
+ {
+  "type": "text",
+  "id": "n2",
+  "x": 36,
+  "y": 584,
+  "text": "Container eviction loses process state only (PTY / jobs / running turn); history lives in DO",
+  "fontSize": 12,
+  "strokeColor": "#9ca3af"
+ }
+]

@@ -1,0 +1,577 @@
+[
+ {
+  "type": "cameraUpdate",
+  "width": 800,
+  "height": 600,
+  "x": 0,
+  "y": 0
+ },
+ {
+  "type": "cameraUpdate",
+  "width": 1200,
+  "height": 900,
+  "x": 20,
+  "y": 0
+ },
+ {
+  "type": "text",
+  "id": "ttl",
+  "x": 20,
+  "y": 20,
+  "text": "S1 → S2 Migration Sequence: moving persistence out of the container",
+  "fontSize": 24
+ },
+ {
+  "type": "rectangle",
+  "id": "h1",
+  "x": 200,
+  "y": 98,
+  "width": 230,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#fff3bf",
+  "strokeColor": "#f59e0b",
+  "fillStyle": "solid",
+  "label": {
+   "text": "- Shadow write (S2a)",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "h2",
+  "x": 440,
+  "y": 98,
+  "width": 230,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#fff3bf",
+  "strokeColor": "#f59e0b",
+  "fillStyle": "solid",
+  "label": {
+   "text": "- Backfill (S2b)",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "h3",
+  "x": 680,
+  "y": 98,
+  "width": 230,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#fff3bf",
+  "strokeColor": "#f59e0b",
+  "fillStyle": "solid",
+  "label": {
+   "text": "- Cutover (S2c)",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "h4",
+  "x": 920,
+  "y": 98,
+  "width": 230,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#fff3bf",
+  "strokeColor": "#f59e0b",
+  "fillStyle": "solid",
+  "label": {
+   "text": "- Rollback window (2 weeks)",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "ln1",
+  "x": 18,
+  "y": 201,
+  "width": 172,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#c3fae8",
+  "strokeColor": "#0c8599",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Container: dsh +\nJSONL",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "ln2",
+  "x": 18,
+  "y": 341,
+  "width": 172,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#c3fae8",
+  "strokeColor": "#0c8599",
+  "fillStyle": "solid",
+  "label": {
+   "text": "DO Session: events",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "ln3",
+  "x": 18,
+  "y": 481,
+  "width": 172,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#c3fae8",
+  "strokeColor": "#0c8599",
+  "fillStyle": "solid",
+  "label": {
+   "text": "R2: attachments",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "ln4",
+  "x": 18,
+  "y": 621,
+  "width": 172,
+  "height": 64,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#c3fae8",
+  "strokeColor": "#0c8599",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Worker / ops",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "c1",
+  "x": 210,
+  "y": 195,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "strokeColor": "#4a9eed",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Write JSONL (source of\ntruth)",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "c2",
+  "x": 450,
+  "y": 195,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "strokeColor": "#4a9eed",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Read local JSONL in\nbatches",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "c3",
+  "x": 690,
+  "y": 195,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "strokeColor": "#4a9eed",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Local write demoted to\nmirror",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "c4",
+  "x": 930,
+  "y": 195,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "strokeColor": "#4a9eed",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Mirror lag = 0",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "d1",
+  "x": 210,
+  "y": 335,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "strokeColor": "#8b5cf6",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Idempotent shadow append",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "d2",
+  "x": 450,
+  "y": 335,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "strokeColor": "#8b5cf6",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Import by (seq, sha256)",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "d3",
+  "x": 690,
+  "y": 335,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "strokeColor": "#8b5cf6",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Single source of truth\n(reads in DO)",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "d4",
+  "x": 930,
+  "y": 335,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "strokeColor": "#8b5cf6",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Verify only during window",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "r1",
+  "x": 210,
+  "y": 475,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#b2f2bb",
+  "strokeColor": "#22c55e",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Manifest + watermark sync",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "r2",
+  "x": 450,
+  "y": 475,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#b2f2bb",
+  "strokeColor": "#22c55e",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Attachments / spill to R2",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "r3",
+  "x": 690,
+  "y": 475,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#b2f2bb",
+  "strokeColor": "#22c55e",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Dump path kept open",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "r4",
+  "x": 930,
+  "y": 475,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#b2f2bb",
+  "strokeColor": "#22c55e",
+  "fillStyle": "solid",
+  "label": {
+   "text": "Mirror as cold backup",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "w1",
+  "x": 210,
+  "y": 615,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "strokeColor": "#f59e0b",
+  "fillStyle": "solid",
+  "label": {
+   "text": "mode=shadow",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "w2",
+  "x": 450,
+  "y": 615,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "strokeColor": "#f59e0b",
+  "fillStyle": "solid",
+  "label": {
+   "text": "mode=backfill",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "w3",
+  "x": 690,
+  "y": 615,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "strokeColor": "#f59e0b",
+  "fillStyle": "solid",
+  "label": {
+   "text": "mode=authoritative",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "w4",
+  "x": 930,
+  "y": 615,
+  "width": 210,
+  "height": 76,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "strokeColor": "#f59e0b",
+  "fillStyle": "solid",
+  "label": {
+   "text": "mode moves forward only",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a1",
+  "x": 315,
+  "y": 277,
+  "width": 0,
+  "height": 52,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    52
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "shadow append",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a2",
+  "x": 555,
+  "y": 277,
+  "width": 0,
+  "height": 52,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    52
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "batch import",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a3",
+  "x": 795,
+  "y": 277,
+  "width": 0,
+  "height": 52,
+  "points": [
+   [
+    0,
+    52
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeStyle": "dashed",
+  "label": {
+   "text": "mirror write",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a4",
+  "x": 1035,
+  "y": 415,
+  "width": 0,
+  "height": 52,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    52
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeStyle": "dashed",
+  "label": {
+   "text": "dump rollback",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "text",
+  "id": "n1",
+  "x": 20,
+  "y": 726,
+  "text": "Gate 1 (shadow): event count + chain_digest equal to JSONL (diff = 0) before backfill; shadow failures warn only, never block a turn",
+  "fontSize": 15,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "text",
+  "id": "n2",
+  "x": 20,
+  "y": 754,
+  "text": "Gate 2 (backfill): per session, event count + last 64 batch digests + export length all green before cutover; after cutover SIGKILL is resumable and history needs no container",
+  "fontSize": 15,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "text",
+  "id": "n3",
+  "x": 20,
+  "y": 782,
+  "text": "Rollback: dump shares serializeSessionLog with export; the whole switch is reversible inside the window; mode moves forward only; mirror lag must stay 0",
+  "fontSize": 15,
+  "strokeColor": "#757575"
+ }
+]
