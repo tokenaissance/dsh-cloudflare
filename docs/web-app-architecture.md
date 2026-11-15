@@ -78,6 +78,8 @@ app.example                 -> Worker（Access 鉴权、落地页、/health、/v
 
 ## 7. 复核发现（2026-11-15）
 
+> 完整复核（cs-infra + clean-architecture）见 [`docs/reviews/2026-11-15-s2-s3-review.md`](./reviews/2026-11-15-s2-s3-review.md)；结论 **pass**（P0 全关，P1 见该文）。
+
 对着代码与 Cloudflare 事实复核 S2/S3 方案，共发现 7 处：5 处待补（下），2 处已修（本节末）。
 
 1. **provider → Worker 的鉴权缺口（S2 必须补）**：Worker 当前只信任 `cf-access-authenticated-user-email`（浏览器请求带）。容器侧 provider 调 `/v1/*` 时没有这个头，会 401。需要**每容器服务令牌**：`WorkspaceDO` 启动容器时签发 `DSH_S2_TOKEN`（HMAC 或 KV 记录），Worker 校验后映射回用户；令牌随容器停止作废。

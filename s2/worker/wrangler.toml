@@ -38,3 +38,9 @@ id = "TODO-replace-with-real-kv-id"
 
 [vars]
 BASE_DOMAIN = "dsh.example"
+# Cloudflare Access (production): team domain + application AUD.
+ACCESS_TEAM = ""
+ACCESS_AUD = ""
+
+# Secrets (wrangler secret put):
+#   S2_SERVICE_SECRET  - HMAC key for per-container provider tokens

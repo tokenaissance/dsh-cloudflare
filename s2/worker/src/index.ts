@@ -3,24 +3,17 @@
  *
  *   <handle>.<BASE_DOMAIN>  -> WorkspaceDO -> container: dsh --profile web
  *   <BASE_DOMAIN>/v1/*      -> provider API (SessionDO SQLite, R2 blobs, KV creds)
- *   anything else           -> a tiny landing response
+ *   anything else           -> tiny landing response
  *
- * Auth: Cloudflare Access terminates in front and injects
- * `cf-access-authenticated-user-email`; the Worker trusts that header.
+ * Auth: Cloudflare Access JWT (verified against the team JWKS) for browsers;
+ * an HMAC service token minted by WorkspaceDO for container-side providers.
  */
+import { accessUser, serviceUser } from './access'
 import type { Env } from './env'
 
 export { SessionDO } from './session-do'
 export { WorkspaceDO } from './workspace-do'
-
 export type { Env }
-
-function userOf(request: Request): string | null {
-  const email = request.headers.get('cf-access-authenticated-user-email')
-  if (email) return email
-  // Local/dev fallback; wrangler dev only. Never enable in production.
-  return request.headers.get('x-dev-user')
-}
 
 function handleOf(host: string, base: string): string | null {
   if (!host.endsWith('.' + base)) return null
@@ -30,18 +23,25 @@ function handleOf(host: string, base: string): string | null {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const user = userOf(request)
-    if (!user) return new Response('unauthenticated', { status: 401 })
+    const access = await accessUser(request, env)
+    const service = access ? null : await serviceUser(request, env)
+    if (!access && !service) return new Response('unauthenticated', { status: 401 })
 
     const url = new URL(request.url)
+    if (url.pathname.startsWith('/v1/')) {
+      // Container providers authenticate with the service token; the user is
+      // the token subject. Browser sessions may also call /v1 (same user).
+      const user = service ?? access!
+      return api(request, env, user)
+    }
+    if (service) return new Response('service token is only valid for /v1', { status: 403 })
+
     const handle = handleOf(url.hostname, env.BASE_DOMAIN)
     if (handle) {
       // One container per user; session multiplexing happens inside dsh.
       const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(`ws:${handle}`))
       return stub.fetch(request)
     }
-
-    if (url.pathname.startsWith('/v1/')) return api(request, env, user)
 
     return new Response(
       `<html><body style="font-family:system-ui">
@@ -65,6 +65,8 @@ async function api(request: Request, env: Env, user: string): Promise<Response> 
   if (scope === 'blobs' && parts[2]) {
     const key = `u/${user}/${decodeURIComponent(parts.slice(2).join('/'))}`
     if (request.method === 'PUT') {
+      const len = Number(request.headers.get('content-length') ?? '0')
+      if (len > 25 * 1024 * 1024) return new Response('blob too large', { status: 413 })
       await env.BLOBS.put(key, request.body, { httpMetadata: request.headers })
       return new Response(null, { status: 204 })
     }
