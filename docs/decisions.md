@@ -20,7 +20,8 @@
 
 **后果**：
 - 通配记录会把**所有未显式配置的子域**带到 Worker；因此 dispatch 对未知 handle 必须回退到模板（不能 404），且保留子域表要覆盖现有主机。
-- cookie 域 `.tokenaissance.com` 会发给该域下所有子域；必须 `HttpOnly` + `Secure`，任何子域被攻破都可能带走会话。
+- cookie 域 `.tokenaissance.com` 会发给该域下所有子域；必须 `HttpOnly` + `Secure`，任何子域被攻破都可能带走会话（另外要防**悬空 CNAME / 子域接管**拿到 cookie）。
+- **替代方案已复核**：因为租户在 apex（`<handle>.tokenaissance.com`），把控制台放到 `app.dsh.tokenaissance.com` **并不能**收窄 cookie（cookie 域仍要覆盖 `<handle>.tokenaissance.com`）。真正可行的只有：(a) 接受 `.tokenaissance.com` 共享；(b) 一次性交接 + 每租户 host-only cookie（POST 自动提交，不进 URL，代码量更大）；(c) 把租户挪回 `<handle>.dsh.tokenaissance.com`，cookie 收窄为 `.dsh.tokenaissance.com`。
 - `api.` 必须先于 handle 判断（已实现）。
 
 ---
