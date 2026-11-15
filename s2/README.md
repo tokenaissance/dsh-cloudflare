@@ -99,3 +99,12 @@ Cloudflare 上验证，本地冒烟覆盖不到。
 - `dsh-restore.sh`：冷启动先从 `GET /v1/blobs/workspace/snapshot.tar.gz` 解到 `/workspace`，再拉 `profile/cordis.patch.yml` 到 `$DSH_HOME/profiles/web/`（read-only v1）。
 - `dsh-snapshot.sh`：`tar czf` 当前 `/workspace` 后 `PUT /v1/blobs/workspace/snapshot.tar.gz`（agent/用户手动或定期调用；25 MiB 上限）。
 - 两个脚本已随镜像安装到 `/usr/local/bin/`；本地可用 mock 控制面验证（见提交记录）。
+
+
+## DSH launch token 的服务端交换（v1）
+
+- 镜像 entrypoint 把 `dsh web` 的 stdout 写 `/tmp/dsh.log`，后台轮询 `?token=` 写入 `/tmp/dsh-token`（0600，不打印）。
+- `WorkspaceDO` 用 `container.exec(['sh','-c','cat /tmp/dsh-token'])` 读 token，服务端 `GET http://container/?token=…`（`redirect: 'manual'`）换 `Set-Cookie`，只存 DO 内存。
+- 转发请求（含 WS upgrade）删掉浏览器 cookie，只注入 DSH cookie；401 → 重交换一次 → 仍 401 → 重启容器一次。
+- token 与 DSH cookie 都不进浏览器 URL，也不写日志（脱敏为 `token=***`）。
+- 已知待实测：浏览器 `Origin` 与转发 Host (`container`) 的 `/api` 浏览器信任围栏可能 403，见 `docs/v2-saas-modules.md` §3.5 与私有仓库 README TODO。

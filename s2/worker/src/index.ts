@@ -38,9 +38,14 @@ export default {
 
     const handle = handleOf(url.hostname, env.BASE_DOMAIN)
     if (handle) {
-      // One container per user; session multiplexing happens inside dsh.
+      // One container per user; session multiplexing happens inside dsh. The
+      // handle travels in a header so WorkspaceDO can advertise the right
+      // public URL (the DO id is only `ws:<user_id>` in the SaaS app; the
+      // standalone variant uses ws:<handle>).
+      const forwarded = new Request(request)
+      forwarded.headers.set('x-dsh-handle', handle)
       const stub = env.WORKSPACE.get(env.WORKSPACE.idFromName(`ws:${handle}`))
-      return stub.fetch(request)
+      return stub.fetch(forwarded)
     }
 
     return new Response(
