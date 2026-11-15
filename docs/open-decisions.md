@@ -8,7 +8,7 @@
 
 | # | 决策 | 选项 | 建议 |
 |---|---|---|---|
-| A1 | 域名与路由（**已定**） | — | `BASE_DOMAIN = dsh.tokenaissance.com`；控制台 `app.dsh.tokenaissance.com`；provider API `api.dsh.tokenaissance.com`；租户 `<handle>.dsh.tokenaissance.com`；保留子域 `app/api/www/admin/assets`；better-auth cookie 域 `.dsh.tokenaissance.com`；DNS 需 `*.dsh` 通配 + `app`/`api` 记录 |
+| A1 | 域名与路由（**已定**） | — | `BASE_DOMAIN=dsh.tokenaissance.com`；控制台 **`app.tokenaissance.com`**；API `api.dsh.tokenaissance.com`；租户 `<handle>.dsh.tokenaissance.com`；cookie 域 `.tokenaissance.com`；DNS：`*.dsh` + `api`，`app` 独立 |
 | A2 | handle 规则 | 自动生成（邮箱前缀+冲突后缀）/ 用户自选；保留字；改名 301 窗口 | 自动生成、可改一次、保留字表；旧 handle 301 90 天 |
 | A3 | better-auth 登录方式 | email/password / Google / GitHub；邮箱验证（Resend） | 先 email/password + 邮箱验证；OAuth 后加 |
 | A4 | DSH token 交界的 authority | DO 转发 Host=`container`（现方案）/ 透传真实 Host | 先 `container`；`--trusted-host`/`--public-url` 用真实域名，实测 WS |

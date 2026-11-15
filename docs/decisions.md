@@ -10,15 +10,18 @@
 **背景**：控制台、provider API、租户子域需要一个互不冲突的命名空间；better-auth cookie 要跨控制台与租户子域共享。
 
 **决定**：
-- `BASE_DOMAIN = dsh.tokenaissance.com`
-- 控制台 `app.dsh.tokenaissance.com`；provider API `api.dsh.tokenaissance.com`；租户 `<handle>.dsh.tokenaissance.com`
-- 保留子域：`app`/`api`/`www`/`admin`/`assets`（不映射容器）
-- better-auth cookie 域 `.dsh.tokenaissance.com`
-- DNS：`*.dsh` 通配 + `app`、`api` 记录；Worker route 覆盖
+- `BASE_DOMAIN = dsh.tokenaissance.com`（租户与 api）
+- 控制台 `app.tokenaissance.com`（独立于 BASE_DOMAIN，不在 dispatch 的 handle 命名空间里）
+- provider API `api.dsh.tokenaissance.com`；租户 `<handle>.dsh.tokenaissance.com`
+- 保留子域：`api`/`www`/`assets`/`admin`（`app` 不在 BASE_DOMAIN 下，无需保留）
+- better-auth cookie 域 `.tokenaissance.com`（跨 `app.` 与 `*.dsh.` 共享登录）
+- DNS：`*.dsh` 通配 + `api` 记录；`app` 是独立记录
 
-**理由**：专用子域隔离 cookie（不影响 `tokenaissance.com` 上其它应用）；保留子域避免产品主机被当成 handle 路由到容器。
+**理由**：控制台沿用 `app.tokenaissance.com` 的既有约定；租户与 api 收在 `dsh.` 子域，避免与 `new.`/`www.` 等冲突。
 
-**后果**：需要通配证书与 DNS；`api.` 必须在 dispatch 里先于 handle 判断（已实现）。
+**后果**：
+- cookie 域是 `.tokenaissance.com`，会发给该域下所有子域（含其它应用）；必须 `HttpOnly` + `Secure`，且任何子域被攻破都可能带走会话。若不接受，改用 `app.dsh.tokenaissance.com` 或做"登录一次性交接"。
+- `api.` 必须在 dispatch 里先于 handle 判断（已实现）。
 
 ---
 
