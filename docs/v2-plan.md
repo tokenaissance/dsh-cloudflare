@@ -2,7 +2,7 @@
 
 **决定**：不先发 V1 的"无账户"形态，直接按 V2 范围设计并实现。运行时（W0–W4）仍是前置，但**身份模型从第一天就是账户**，不做"单用户临时方案"再返工。
 
-> 模块级设计与重写清单见 [`v2-saas-modules.md`](./v2-saas-modules.md)。
+> 模块级设计与重写清单见 [`v2-saas-modules.md`](./v2-saas-modules.md)；A/B/C/D 组决策见 [`decisions.md`](./decisions.md)。
 
 ## 1. 范围
 
