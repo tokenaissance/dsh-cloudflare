@@ -91,6 +91,20 @@ CREATE TABLE billing_events (
 - DSH 自己的 launch token 是**进程级**的（启动时打印 `?token=`，凭据签名在容器内的 `client-connection/browser-session`）：`WorkspaceDO` 从容器输出捕获 token，浏览器首次访问子域时 303 到 `/?token=…` 换 DSH cookie；容器重启后旧 cookie 失效，Worker 重新捕获并再跳一次。
 - 因此 DSH 子域的认证链是：**better-auth（我们）→ DSH token（容器）**，两层互不替代。
 
+### 3.6 服务令牌的边界（容器侧 `/v1`）
+
+- **谁用**：只有容器里的 provider（dsh 的会话事件/附件/凭据后端）。人类与控制台走 better-auth，SaaS 版 `/v1` **不再接受** better-auth session（去掉当前 `accessUser` 兜底）。
+- **为什么不用 better-auth**：容器没有浏览器会话；把用户 session cookie 注入容器 = 把人类凭据交给 agent。
+- **现状**：`v1.<b64(email)>.<b64(HMAC-SHA256(secret, email))>` —— 无过期、主体是 email、权限覆盖 `/v1/*`（**包括 credentials**）。
+- **目标格式**：`v2.<b64(uid)>.<scope>.<exp>.<b64(HMAC(uid|scope|exp))>`：
+  - 主体改用 `user.id`（ULID），不再用 email（邮箱可改）；
+  - `exp` = 24h 或 2× 最大容器寿命，重启即换；
+  - `scope` 至少区分 `session:rw`（sessions/blobs）与 `credentials:ro`（凭据只读）；
+  - Worker 校验 HMAC + exp + scope；按账号 `token_epoch`（D1）支持撤销。
+- **更彻底（W4）**：`enableInternet=false` + `interceptOutboundHttp` 由 Worker 注入身份，容器 env 里**没有令牌**可偷；容器只能经拦截器出网，改不了身份头。
+- **泄漏面**：令牌在容器 env → agent 的 bash 可读 → 可能被写进会话事件/日志。所以必须：短 TTL + 可撤销 + `/v1` 每令牌限流 + 日志脱敏。
+- **轮换**：轮换 `S2_SERVICE_SECRET` 会让所有在跑容器的 provider 401；需要"401 → WorkspaceDO 重启容器/重发令牌"的兜底。
+
 ## 4. 用量与配额
 
 - **容器秒**：`WorkspaceDO` 记 `startedAt`；每次 fetch 心跳累加；`setInactivityTimeout` 触发前把 delta 写 D1（或由 Cron 兜底）。
