@@ -12,23 +12,23 @@
 2. **一个用户两个 DO**：`SessionDO`（会话事件表，永不唤醒容器）与 `WorkspaceDO`（持有唯一容器，`getTcpPort(8080).fetch(request)` 原样反代 HTTP + WS）。
 3. **一用户一容器**，会话在容器内多路复用；`setInactivityTimeout(15 min)` 在无请求时停容器，WS/HTTP 活跃即保活（v1 不用 alarm 兜底，后续如需长 turn 再加）。
 4. **持久面**：会话事件 → `SessionDO` SQLite；附件/spill → R2；设置/凭据 → DO KV + Worker Secrets；计费/账户 → 后置（v1 留 TODO）。
-5. **认证**：Cloudflare Access 终止在 Worker 前，Worker 只信任 `cf-access-authenticated-user-email`；DSH 自己的 cookie 绑在子域 authority 上，Worker 透传 Host/Origin 即可。
+5. **认证**：**better-auth**（D1 session，cookie 域 `.dsh.example`）负责登录；Worker 校验 session cookie 后放行。DSH 自己的 launch token 是进程级的，由 `WorkspaceDO` 从容器输出捕获、浏览器首次访问时 303 注入（详见 `docs/v2-saas-modules.md` §3.5）。CF Access 不再作为应用登录（可选做前置网关）。
 6. **路由**：Worker 按 Host 分流；静态资源由 Assets 提供；`/v1/*` 是容器侧 provider 回调的控制面 API。
 
 ## 1. 目标形态
 
 ```
-app.example                 -> Worker（Access 鉴权、落地页、/health、/v1 控制面）
+app.example                 -> Worker（better-auth 鉴权、落地页、/health、/v1 控制面）
 <handle>.app.example        -> Worker -> WorkspaceDO -> Container(dsh --profile web)
 ```
 
-- 产品面 v1 只保留：落地页、`/health`、Access 登录后的跳转；账户/计费/控制台后置，不在 v1。
+- 产品面 V2：落地页、`/health`、better-auth 登录、`/app` 控制台（账户/用量/账单/API key）；见 `docs/v2-plan.md`。
 - 工作区面完全由 DSH 提供：SPA、`/api`、`/plugins/*`、`/api/remote.mux`（WS）。
 - 多租户边界：容器 root 不降权（Cloudflare 文档明确），所以**一租户一容器**是硬边界。
 
 ## 2. 请求路径
 
-1. 浏览器 → `https://<handle>.app.example`（Access 校验后带用户邮箱头）。
+1. 浏览器 → `https://<handle>.app.example`（better-auth session cookie 校验）。
 2. Worker：校验 `cf-access-authenticated-user-email`；按 host 取 handle；`WORKSPACE.idFromName("ws:"+handle)`。
 3. `WorkspaceDO`：用 `ctx.container`（Durable Object Container API）启动并保活容器，然后 `getTcpPort(8080).fetch(request)` 原样转给容器（含 WS upgrade）。
 4. 容器内 `dsh --profile web`：处理 SPA、REST、WS mux；工具在容器内执行。
@@ -52,9 +52,9 @@ app.example                 -> Worker（Access 鉴权、落地页、/health、/v
 ## 4. 关键决策
 
 - **a. 前端用自研极简壳**：工作区 UI 就是 DSH 的 SPA；产品面 v1 只有落地页 + 跳转，等需要账户/计费时再单独加一个轻量控制台。
-- **b. 子域而非路径前缀**：DSH 的 SPA、WS、cookie 都按单 origin 设计；`<handle>.app.example` 用通配 DNS + Access，避免 base path 与 WS 路径的坑。
+- **b. 子域而非路径前缀**：DSH 的 SPA、WS、cookie 都按单 origin 设计；`<handle>.app.example` 用通配 DNS + better-auth session（cookie 域 `.app.example`），避免 base path 与 WS 路径的坑。
 - **c. 一用户一容器**：容器 root 不降权、冷启动 1–3 s，一会话一容器是 10 倍冷启动换 DSH 已做的多路复用，不划算。
-- **d. 认证**：Access 负责身份；Worker 不解析 DSH cookie；DSH 自己的 cookie 在子域生效。
+- **d. 认证**：better-auth 负责身份（cookie 域 `.app.example`）；DSH 自己的 launch token 由 `WorkspaceDO` 捕获并在首次访问时 303 注入，DSH cookie 在子域生效；两层认证互不替代。
 - **e. 持久面分工**：DO SQLite（事件、单写者）+ R2（附件/spill/大事件/备份）+ KV/Secrets（设置、凭据）；D1 只在将来做账户/计费时引入。
 - **f. 出网**：只 HTTP/HTTPS 可拦截；`enableInternet=false` 时 git+ssh、裸 TCP 全断，所以容器内 git 必须走 https + token，npm 走代理。
 
@@ -65,7 +65,7 @@ app.example                 -> Worker（Access 鉴权、落地页、/health、/v
 | 阶段 | 内容 | 验收 |
 |---|---|---|
 | W0 | Worker + SessionDO + WorkspaceDO + 容器镜像 | `wrangler dev` 下 `/v1/sessions` 可读写；子域请求到达 DSH |
-| W1 | 容器反代 + Access 登录 | 浏览器打开子域能看到 DSH SPA，WS mux 正常 |
+| W1 | 容器反代 + better-auth 登录 | 浏览器打开子域能看到 DSH SPA，WS mux 正常 |
 | W2 | `$DSH_HOME` → R2 备份/恢复 | 容器被停后重启，会话列表与历史仍在 |
 | W3 | provider 接上（S2a 影子写 → S2c 切主） | 事件同时写 DO 与本地，切主后 DO 是唯一真相 |
 | W4 | 出网代理 + 密钥注入 | 容器内无真 key，未白名单域名不可达 |
@@ -78,7 +78,7 @@ app.example                 -> Worker（Access 鉴权、落地页、/health、/v
 3. **冷启动**：1–3 s 容器 + dsh 启动时间未实测（❓），首字节预算按 3–8 s 设计。
 4. **出网白名单**：128 entry = 最多 64 hostname，git/npm/API 要收敛。
 5. **版本偏斜**：部署会替换运行中实例（按 policy），需要 `/version` 与兼容窗口。
-6. **Access 与子域**：通配 DNS + 每子域证书/Access 应用；cookie 域与 `SameSite` 需实测（❓）。
+6. **better-auth 与子域**：通配 DNS + 每子域证书；cookie 域 `.app.example` 与 `SameSite` 需实测（❓）；DSH token 交接的 303 循环要防重定向死循环。
 
 ## 7. 复核发现（2026-11-15）
 

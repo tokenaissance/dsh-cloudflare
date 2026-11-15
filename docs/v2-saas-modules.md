@@ -6,7 +6,7 @@
 
 | 模块 | 参考能力 | 我们的实现 | 版本 |
 |---|---|---|---|
-| 身份 | 注册/登录、账户资料、注销 | CF Access JWT → `accounts`（email 唯一）；`handle` 认领；无自建 session 表 | V2.0 |
+| 身份 | 注册/登录、账户资料、注销 | **better-auth**：`user`/`session`/`account`/`verification` 表（email/password + OAuth）；`accounts` 作为租户资料 1:1 关联 `user.id`；`handle` 认领 | V2.0 |
 | 角色 | 用户/管理员、权限表 | 只留 `accounts.role`（'user'/'admin'）；`/admin` 路由守卫；不做 permission 表 | V2.0 |
 | 订阅/支付 | 计划、Checkout、Portal、webhook | Stripe：`plans`/`subscriptions`/`billing_events`；`/billing/webhook` 验签 + 幂等 | V2.0 |
 | 用量 | 次数/额度 | `usage`（容器秒、token、存储）；DO 记账 + Cron 汇总 | V2.0 |
@@ -98,7 +98,8 @@ CREATE TABLE audit (
 
 | 路由 | 方法 | 说明 |
 |---|---|---|
-| `/app` | GET | 控制台 SPA（Assets），Access 保护 |
+| `/app` | GET | 控制台 SPA（Assets），better-auth session 保护 |
+| `/api/auth/*` | * | better-auth 路由（登录/注册/OAuth 回调/登出） |
 | `/api/account` | GET/PATCH | 账户资料、handle 认领 |
 | `/api/account/keys` | GET/POST/DELETE | API key 管理（仅显示前缀） |
 | `/api/account/usage` | GET | 当月用量 + 计划上限 |
@@ -109,6 +110,13 @@ CREATE TABLE audit (
 | `/admin` | GET | 管理控制台（`role=admin`） |
 | `/admin/accounts` | GET | 账户/用量/封禁 |
 | `/v1/*` | * | 容器/API key 的 provider 面（已存在） |
+
+## 3.5 子域鉴权与 DSH token 交接
+
+- better-auth session cookie 的域设为 `.dsh.example`，`<handle>` 子域与 `/app` 共用一次登录。
+- Worker 校验 session → `accounts.handle` → `WorkspaceDO`；容器侧 `/v1` 仍用 HMAC 服务令牌（`S2_SERVICE_SECRET`），与 better-auth 无关。
+- DSH 自己的 launch token 是**进程级**的（启动时打印 `?token=`，凭据签名在容器内的 `client-connection/browser-session`）：`WorkspaceDO` 从容器输出捕获 token，浏览器首次访问子域时 303 到 `/?token=…` 换 DSH cookie；容器重启后旧 cookie 失效，Worker 重新捕获并再跳一次。
+- 因此 DSH 子域的认证链是：**better-auth（我们）→ DSH token（容器）**，两层互不替代。
 
 ## 4. 用量与配额
 

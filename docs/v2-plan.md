@@ -8,7 +8,7 @@
 
 **V2.0 做**：
 
-- 账户：Access 登录 → 自动开户；`handle`（子域）认领/改名；账户设置；删除/导出。
+- 账户：**better-auth** 注册/登录（email/password + OAuth，D1 session）→ 自动开户；`handle`（子域）认领/改名；账户设置；删除/导出。
 - 计费：Stripe 订阅 + 用量计费；Free/Pro 两档；Stripe Customer Portal；webhook 对账。
 - 控制台：`app.<BASE_DOMAIN>` 的轻量控制台（账户、用量、会话列表、API key、账单入口）。
 - 配额与限流：每账户的容器分钟、模型 token、存储、并发容器数；超额拒绝并给升级入口。
@@ -93,6 +93,6 @@ CREATE TABLE audit (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, actor TEXT, a
 ## 7. 待拍板
 
 1. 计费：**Stripe**（推荐）还是别的？
-2. 登录：**CF Access + 自动开户**（推荐，省 IdP）还是自建 magic link/OAuth？
+2. 登录：**better-auth**（模板自带）——已定；CF Access 不再作为应用登录。
 3. 账户模型：V2.0 **单用户账户**（推荐），团队/席位放 V2.1？
 4. 区域：V2.0 **单区域**（DO placement 就近），多区域放 V2.1？
