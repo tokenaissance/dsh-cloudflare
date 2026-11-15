@@ -1,0 +1,450 @@
+[
+ {
+  "type": "cameraUpdate",
+  "width": 800,
+  "height": 600,
+  "x": 0,
+  "y": 0
+ },
+ {
+  "type": "text",
+  "id": "t1",
+  "x": 36,
+  "y": 14,
+  "text": "DSH on Cloudflare - S3 target: kernel in a Durable Object, ExecArm in the container",
+  "fontSize": 21,
+  "strokeColor": "#343a40"
+ },
+ {
+  "type": "text",
+  "id": "t2",
+  "x": 36,
+  "y": 46,
+  "text": "design only and gated: Gate 0 measured 54.9% tool wall-clock and 0% no-exec sessions",
+  "fontSize": 13,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "rectangle",
+  "id": "br",
+  "x": 40,
+  "y": 95,
+  "width": 150,
+  "height": 62,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "fillStyle": "solid",
+  "strokeColor": "#4a9eed",
+  "label": {
+   "text": "Browser (SPA)",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "wk",
+  "x": 230,
+  "y": 95,
+  "width": 260,
+  "height": 62,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "fillStyle": "solid",
+  "strokeColor": "#4a9eed",
+  "label": {
+   "text": "Worker: Access - routing",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "as",
+  "x": 560,
+  "y": 95,
+  "width": 210,
+  "height": 62,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "fillStyle": "solid",
+  "strokeColor": "#4a9eed",
+  "label": {
+   "text": "Assets: SPA + /plugins/*",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a1",
+  "x": 190,
+  "y": 126,
+  "width": 40,
+  "height": 0,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    40,
+    0
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#495057",
+  "label": {
+   "text": "WS",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a2",
+  "x": 490,
+  "y": 126,
+  "width": 70,
+  "height": 0,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    70,
+    0
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#495057",
+  "label": {
+   "text": "static",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a3",
+  "x": 380,
+  "y": 157,
+  "width": 0,
+  "height": 53,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    53
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#495057",
+  "label": {
+   "text": "stub.fetch()",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "kn",
+  "x": 230,
+  "y": 210,
+  "width": 300,
+  "height": 140,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#b2f2bb",
+  "fillStyle": "solid",
+  "strokeColor": "#22c55e",
+  "label": {
+   "text": "DO Kernel (per session)\nsession / agent-loop / tools\nllm / approval / compaction\nevents: SQLite + alarm",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "ex",
+  "x": 230,
+  "y": 430,
+  "width": 300,
+  "height": 95,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "fillStyle": "solid",
+  "strokeColor": "#8b5cf6",
+  "label": {
+   "text": "DO ExecArm (per user)\nWS upgrade + port proxy\ncontainer lifecycle",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a4",
+  "x": 320,
+  "y": 350,
+  "width": 0,
+  "height": 80,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    80
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#495057",
+  "label": {
+   "text": "control WS",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a5",
+  "x": 440,
+  "y": 350,
+  "width": 0,
+  "height": 80,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    80
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#495057",
+  "startArrowhead": "arrow",
+  "strokeStyle": "dashed",
+  "label": {
+   "text": "data WS",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "ct",
+  "x": 230,
+  "y": 580,
+  "width": 300,
+  "height": 105,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "fillStyle": "solid",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "Container: ExecArm helper\nfs.* / proc.* / pty.*\nsandbox.confine fail-closed\n/workspace: ephemeral disk",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a6",
+  "x": 380,
+  "y": 525,
+  "width": 0,
+  "height": 55,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    55
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#495057",
+  "label": {
+   "text": "exec (start helper)",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "r2",
+  "x": 880,
+  "y": 200,
+  "width": 280,
+  "height": 80,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#c3fae8",
+  "fillStyle": "solid",
+  "strokeColor": "#0ca678",
+  "label": {
+   "text": "R2: attachments / spill\nworkspace snapshots",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "kv",
+  "x": 880,
+  "y": 390,
+  "width": 280,
+  "height": 80,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#c3fae8",
+  "fillStyle": "solid",
+  "strokeColor": "#0ca678",
+  "label": {
+   "text": "KV / Secrets: settings /\ncredentials, model keys",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "ai",
+  "x": 880,
+  "y": 560,
+  "width": 280,
+  "height": 80,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#c3fae8",
+  "fillStyle": "solid",
+  "strokeColor": "#0ca678",
+  "label": {
+   "text": "AI Gateway -> model\nstreaming tokens",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a7",
+  "x": 530,
+  "y": 245,
+  "width": 350,
+  "height": -5,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    350,
+    -5
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#495057",
+  "label": {
+   "text": "attachments / spill",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a8",
+  "x": 530,
+  "y": 300,
+  "width": 350,
+  "height": 130,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    350,
+    130
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#495057",
+  "label": {
+   "text": "settings / credentials",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a9",
+  "x": 530,
+  "y": 345,
+  "width": 350,
+  "height": 250,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    350,
+    250
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#495057",
+  "label": {
+   "text": "model (stream)",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "text",
+  "id": "n1",
+  "x": 40,
+  "y": 720,
+  "text": "Two WS only: control (JSON-RPC) and data (binary frames); the per-request cap is 6 outbound connections.",
+  "fontSize": 13,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "text",
+  "id": "n2",
+  "x": 40,
+  "y": 745,
+  "text": "Kernel never persists ExecArm handles; a restarted arm voids ids (UNKNOWN_HANDLE) and Kernel re-spawns.",
+  "fontSize": 13,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "text",
+  "id": "n3",
+  "x": 40,
+  "y": 770,
+  "text": "Gated by Gate 0: 54.9% tool wall-clock, 0% no-exec sessions; S3 stays unscheduled until gates pass.",
+  "fontSize": 13,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "text",
+  "id": "n4",
+  "x": 40,
+  "y": 795,
+  "text": "No host path mapping; sandbox.confine is fail-closed in v1; container disk is lost on stop.",
+  "fontSize": 13,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "cameraUpdate",
+  "width": 1200,
+  "height": 900,
+  "x": 0,
+  "y": 0
+ }
+]

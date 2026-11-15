@@ -56,6 +56,8 @@ ExecArm 和本机 LayerFS 的 worker 定位很像：都是"控制面持有状态
 
 **结论**：ExecArm ≈ LayerFS worker 去掉版本化、加上流控与公网信任模型的变体；不能直接拿 LayerFS worker 当 ExecArm 用，但分层与 workspace 语义值得抄。
 
+**图**：[S3 架构图](s3-arch.png)（源 [`diagrams/s3-arch.elements.json`](../diagrams/s3-arch.elements.json)）｜[S3 时序图](s3-seq.png)（源 [`diagrams/s3-seq.elements.json`](../diagrams/s3-seq.elements.json)）。
+
 ## 1. 目标与范围
 
 **ExecArm** = 容器内一个 Node 进程，持有 fd、进程组、PTY、文件身份与流缓冲，对外只暴露本文协议；它没有模型、审批、凭据、会话。**Kernel** = DO 里的 DSH 控制面（session/agent-loop/tools/llm/approval），通过 `fs-execarm`/`subprocess-execarm`/`sandbox-execarm` 三个 provider 指向 ExecArm。`ctx.terminals` 不是远程 seam：注册表在 Kernel，`terminal-bash` 后端只调 `ctx.subprocess.spawnTerminal` ✅（`packages/terminal/terminal-bash/src/index.ts:193-211`）。**一租户一容器**：`durable_object` 策略下 `exec` 的 `user` 不降权 ✅（`docs/dsh-cloudflare.md` §11.5），容器边界即租户边界。不做：给模型通用 shell、模拟 host 路径（`processPathFromHostPath()` 为 `undefined` ✅）、在容器里假装 bwrap/Landlock、v1 的 LSP/browser-use。

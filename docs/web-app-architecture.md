@@ -56,6 +56,8 @@ app.example                 -> Worker（Access 鉴权、落地页、/health、/v
 - **e. 持久面分工**：DO SQLite（事件、单写者）+ R2（附件/spill/大事件/备份）+ KV/Secrets（设置、凭据）；D1 只在将来做账户/计费时引入。
 - **f. 出网**：只 HTTP/HTTPS 可拦截；`enableInternet=false` 时 git+ssh、裸 TCP 全断，所以容器内 git 必须走 https + token，npm 走代理。
 
+**图**：[S2 架构图](s2-arch.png)（源 [`diagrams/s2-arch.elements.json`](../diagrams/s2-arch.elements.json)）｜[S2 时序图](s2-seq.png)（源 [`diagrams/s2-seq.elements.json`](../diagrams/s2-seq.elements.json)）。
+
 ## 5. 落地顺序
 
 | 阶段 | 内容 | 验收 |
