@@ -58,7 +58,7 @@ CREATE TABLE audit (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, actor TEXT, a
 |---|---|
 | Worker | `/account/*`（JSON API）、`/app/*`（控制台 SPA，走 Assets）、`/billing/webhook`（Stripe 验签）、`/billing/portal`；`accountId` 解析与配额中间件 |
 | Assets | 控制台 SPA（小：账户、用量、会话、账单），`/app` 路由；DSH SPA 仍在 `<handle>` 子域 |
-| D1 | 上表 + 计划/配额表（`plans`：容器分钟、token、存储、并发数） |
+| D1 | **全量采用模板 schema（30 张表）** + 4 张增量表：`handles` / `container_sessions` / `usage_period` / `billing_events`（见 `docs/v2-saas-modules.md` §2） |
 | `WorkspaceDO` | 启动前查配额；启动/停止写 `container_seconds`；超限返回 402/429 + 升级链接 |
 | `SessionDO` | 事件 append 时汇总 `usage`（assistant/message 里的 token 数）→ 定期写 D1 |
 | R2 | 按账户前缀；生命周期（Free 30 天 / Pro 1 年）；存储用量统计（bucket inventory 或对象计数） |

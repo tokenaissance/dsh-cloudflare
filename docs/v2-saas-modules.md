@@ -21,78 +21,51 @@
 | 文件 | 每用户存储 | 复用现有 R2 `a/<accountId>/...` | V2.0 |
 | 团队/席位 | org、成员、邀请 | 不做；单用户账户 | V2.1+ |
 
-## 2. D1 schema（V2.0）
+## 2. D1 schema：全量采用模板 + 4 张增量表
+
+**决定**：不裁剪。模板已有的 30 张表（`user`/`session`/`account`/`verification`、`apikey`、`order`、`subscription`、`credit`、`role`/`permission`/`userRole`、`inviteCode`/`userInvite`、`ticket`/`ticketMessage`、`userEvent`、`aiTask`、`config`、`oauth*` 等）全部沿用，迁移脚本照用。
+
+我方只加 4 张运行时表（全部 additive，不改模板表）：
 
 ```sql
-CREATE TABLE plans (
-  id TEXT PRIMARY KEY,                 -- free | pro
-  name TEXT NOT NULL,
-  price_cents INTEGER NOT NULL DEFAULT 0,
-  stripe_price TEXT,                   -- price_xxx
-  included_container_seconds INTEGER NOT NULL DEFAULT 0,
-  included_tokens INTEGER NOT NULL DEFAULT 0,
-  max_containers INTEGER NOT NULL DEFAULT 1
-);
-
-CREATE TABLE accounts (
-  id TEXT PRIMARY KEY,                 -- ULID
-  email TEXT UNIQUE NOT NULL,
-  handle TEXT UNIQUE,
-  role TEXT NOT NULL DEFAULT 'user',   -- user | admin
-  plan TEXT NOT NULL DEFAULT 'free',
-  status TEXT NOT NULL DEFAULT 'active', -- active | suspended | deleted
+-- 子域 handle 与应用用户的映射（允许多个历史 handle，含退役）
+CREATE TABLE handles (
+  handle TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
   created_at INTEGER NOT NULL,
-  deleted_at INTEGER
+  retired_at INTEGER
 );
 
-CREATE TABLE subscriptions (
-  account_id TEXT PRIMARY KEY REFERENCES accounts(id),
-  plan TEXT NOT NULL,
-  stripe_customer TEXT,
-  stripe_subscription TEXT,
-  status TEXT NOT NULL,                -- active | past_due | canceled
-  period_end INTEGER,
-  cancel_at_period_end INTEGER NOT NULL DEFAULT 0
+-- 每次容器生命周期一行：用于容器秒计量与审计
+CREATE TABLE container_sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  seconds INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE usage (
-  account_id TEXT NOT NULL,
-  period TEXT NOT NULL,                -- YYYY-MM
+-- 每用户每月用量聚合（容器秒/token；存储 V2.1 再加）
+CREATE TABLE usage_period (
+  user_id TEXT NOT NULL,
+  period TEXT NOT NULL,          -- YYYY-MM
   container_seconds INTEGER NOT NULL DEFAULT 0,
   model_tokens INTEGER NOT NULL DEFAULT 0,
-  storage_bytes INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL,
-  PRIMARY KEY (account_id, period)
+  PRIMARY KEY (user_id, period)
 );
 
-CREATE TABLE api_keys (
-  id TEXT PRIMARY KEY,
-  account_id TEXT NOT NULL,
-  name TEXT NOT NULL,
-  prefix TEXT NOT NULL,                -- ds_xxxx 前 8 位，用于展示
-  hash TEXT NOT NULL,                  -- SHA-256(token)
-  last_used_at INTEGER,
-  revoked_at INTEGER,
-  created_at INTEGER NOT NULL
-);
-
+-- Stripe webhook 幂等
 CREATE TABLE billing_events (
   id TEXT PRIMARY KEY,
   stripe_event_id TEXT UNIQUE NOT NULL,
-  account_id TEXT,
+  user_id TEXT,
   type TEXT NOT NULL,
   at INTEGER NOT NULL
 );
-
-CREATE TABLE audit (
-  id TEXT PRIMARY KEY,
-  account_id TEXT,
-  actor TEXT,
-  action TEXT NOT NULL,
-  detail TEXT,
-  at INTEGER NOT NULL
-);
 ```
+
+**字段映射**：应用用户 = `user`（better-auth）；OAuth 绑定 = `account`；订阅 = `subscription`；订单 = `order`；API key = `apikey`；邀请 = `inviteCode`/`userInvite`；预付费额度 = `credit`（V2.0 不用，保留）；租户资料 = `user` + `handles`。
 
 ## 3. 路由
 
