@@ -1,0 +1,366 @@
+[
+ {
+  "type": "cameraUpdate",
+  "width": 800,
+  "height": 600,
+  "x": 0,
+  "y": 0
+ },
+ {
+  "type": "text",
+  "id": "t1",
+  "x": 36,
+  "y": 14,
+  "text": "DSH on Cloudflare - S3 (gated)",
+  "fontSize": 22
+ },
+ {
+  "type": "text",
+  "id": "t2",
+  "x": 36,
+  "y": 44,
+  "text": "kernel in Durable Object, execution arm in the container",
+  "fontSize": 14,
+  "strokeColor": "#757575"
+ },
+ {
+  "type": "rectangle",
+  "id": "br",
+  "x": 40,
+  "y": 90,
+  "width": 150,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#a5d8ff",
+  "fillStyle": "solid",
+  "strokeColor": "#4a9eed",
+  "label": {
+   "text": "Browser / GUI",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "wk",
+  "x": 230,
+  "y": 90,
+  "width": 260,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "fillStyle": "solid",
+  "strokeColor": "#8b5cf6",
+  "label": {
+   "text": "Worker: Access - routing",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "as",
+  "x": 530,
+  "y": 90,
+  "width": 220,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#e5dbff",
+  "fillStyle": "solid",
+  "strokeColor": "#8b5cf6",
+  "label": {
+   "text": "Assets: SPA + /plugins/*",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "kn",
+  "x": 230,
+  "y": 220,
+  "width": 260,
+  "height": 120,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#b2f2bb",
+  "fillStyle": "solid",
+  "strokeColor": "#22c55e",
+  "label": {
+   "text": "DO Kernel (per workspace)\nsession - agent-loop - tools - llm",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "rk",
+  "x": 530,
+  "y": 220,
+  "width": 220,
+  "height": 90,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#ffd8a8",
+  "fillStyle": "solid",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "R2 attachments/spill\nKV secrets",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "ex",
+  "x": 230,
+  "y": 400,
+  "width": 260,
+  "height": 90,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#d0bfff",
+  "fillStyle": "solid",
+  "strokeColor": "#8b5cf6",
+  "label": {
+   "text": "DO ExecArm (per user)\ncontainer lifecycle",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "ai",
+  "x": 530,
+  "y": 400,
+  "width": 220,
+  "height": 60,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#c3fae8",
+  "fillStyle": "solid",
+  "strokeColor": "#22c55e",
+  "label": {
+   "text": "AI Gateway → model",
+   "fontSize": 14
+  }
+ },
+ {
+  "type": "rectangle",
+  "id": "hp",
+  "x": 230,
+  "y": 540,
+  "width": 260,
+  "height": 90,
+  "roundness": {
+   "type": 3
+  },
+  "backgroundColor": "#fff3bf",
+  "fillStyle": "solid",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "Container: ExecArm helper\nfs - spawn - pty",
+   "fontSize": 13
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a1",
+  "x": 190,
+  "y": 120,
+  "width": 40,
+  "height": 0,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    40,
+    0
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "HTTPS/WS",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a2",
+  "x": 490,
+  "y": 120,
+  "width": 40,
+  "height": 0,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    40,
+    0
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "static",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a3",
+  "x": 360,
+  "y": 150,
+  "width": 0,
+  "height": 70,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    70
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "stub.fetch",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a4",
+  "x": 490,
+  "y": 280,
+  "width": 40,
+  "height": 0,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    40,
+    0
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#f59e0b",
+  "label": {
+   "text": "blobs",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a5",
+  "x": 300,
+  "y": 340,
+  "width": 0,
+  "height": 60,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    60
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "control WS",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a6",
+  "x": 430,
+  "y": 340,
+  "width": 0,
+  "height": 60,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    60
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeStyle": "dashed",
+  "label": {
+   "text": "data WS",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a7",
+  "x": 360,
+  "y": 490,
+  "width": 0,
+  "height": 50,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    0,
+    50
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "label": {
+   "text": "exec",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "arrow",
+  "id": "a8",
+  "x": 490,
+  "y": 320,
+  "width": 40,
+  "height": 80,
+  "points": [
+   [
+    0,
+    0
+   ],
+   [
+    40,
+    80
+   ]
+  ],
+  "endArrowhead": "arrow",
+  "strokeColor": "#22c55e",
+  "label": {
+   "text": "model",
+   "fontSize": 12
+  }
+ },
+ {
+  "type": "text",
+  "id": "n1",
+  "x": 36,
+  "y": 660,
+  "text": "not scheduled: Gate 0 measured 54.9% tool time / 0% no-exec sessions; revisit only if gates pass",
+  "fontSize": 12,
+  "strokeColor": "#9ca3af"
+ }
+]
