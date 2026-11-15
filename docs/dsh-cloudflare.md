@@ -21,7 +21,7 @@
 
 ---
 
-## 1. 对齐：参考实现 在 Cloudflare 上的形状
+## 1. 对齐：参考实现在 Cloudflare 上的形状
 
 ```
 Browser ──HTTPS──> Worker（Nitro：SSR/REST/auth/D1）
