@@ -6,11 +6,11 @@
 
 | # | 决策 | 选项 | 建议 |
 |---|---|---|---|
-| A1 | 域名与路由 | `dsh.tokenaissance.com` / 独立域；控制台 `app.` 还是 `/app` | `*.dsh.tokenaissance.com` 子域 + `app.dsh.tokenaissance.com`；通配证书 |
+| A1 | 域名与路由（**已定**） | — | `BASE_DOMAIN = dsh.tokenaissance.com`；控制台 `app.dsh.tokenaissance.com`；provider API `api.dsh.tokenaissance.com`；租户 `<handle>.dsh.tokenaissance.com`；保留子域 `app/api/www/admin/assets`；better-auth cookie 域 `.dsh.tokenaissance.com`；DNS 需 `*.dsh` 通配 + `app`/`api` 记录 |
 | A2 | handle 规则 | 自动生成（邮箱前缀+冲突后缀）/ 用户自选；保留字；改名 301 窗口 | 自动生成、可改一次、保留字表；旧 handle 301 90 天 |
 | A3 | better-auth 登录方式 | email/password / Google / GitHub；邮箱验证（Resend） | 先 email/password + 邮箱验证；OAuth 后加 |
 | A4 | DSH token 交界的 authority | DO 转发 Host=`container`（现方案）/ 透传真实 Host | 先 `container`；`--trusted-host`/`--public-url` 用真实域名，实测 WS |
-| A5 | 数据前缀切换 | `u/<email>` → `a/<uid>` 现在切 | 现在切（只有冒烟数据） |
+| A5 | 数据前缀切换（**已定**） | — | 现在就切 `u/<email>` → `a/<uid>`；`WorkspaceDO` 的 id 用 `ws:<uid>`（handle 只做路由查表） |
 | A6 | 模板裁剪 | 保留 marketing/blog/guest-post/ads/taxonomy / 删 | 删营销模块，只留 auth/account/billing/admin |
 | A7 | 旧 agent 运行时清理 | 模板自带的 `AgentSession`/`Sandbox`/`ExecEgressGateway` DO 与 `/agent` 路由 | 全删，`/agent` → 302 到 `<handle>` 子域 |
 
