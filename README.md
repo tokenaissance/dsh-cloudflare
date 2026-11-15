@@ -2,7 +2,7 @@
 
 把 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（下称 DSH）拆成**控制面 / 执行面 / 静态面**，再落到 Cloudflare（Workers + Durable Objects + Containers）的研究与设计稿。
 
-> **状态**：只有结论与方案，没有代码、没有部署。基线 DSH `0.2.2-alpha.2`（git `5bda6f45`）；Cloudflare 侧事实抓取自 2026-11 官方文档，逐条标注了「直证 / 自述 / 推断 / 未核实」。
+> **状态**：研究为主；`s2/` 下是 S2 运行时骨架（接口 + TODO，未编译、未部署），其余仍只有结论与方案。基线 DSH `0.2.2-alpha.2`（git `5bda6f45`）；Cloudflare 侧事实抓取自 2026-11 官方文档，逐条标注了「直证 / 自述 / 推断 / 未核实」。
 
 ![architecture](docs/dsh-cloudflare.arch.png)
 
@@ -24,6 +24,7 @@
 | [docs/dsh-module-split.md](docs/dsh-module-split.md) | 模块切分与解耦：192 行插件 → 三面、36 行逐条处置、三个机制性阻塞、新 profile 草图、工期与决策门 |
 | [docs/dsh-cloudflare.arch.png](docs/dsh-cloudflare.arch.png) | 架构图（上：目标架构；中：切分；下：路线） |
 | [diagrams/dsh-cloudflare.excalidraw](diagrams/dsh-cloudflare.excalidraw) | 架构图的可编辑源 |
+| [s2/](s2/) | S2 运行时骨架：会话持久/存储/凭据/附件/spill 的 DO/R2/KV provider 包 + Worker/DO 的 SessionDO 事件表（pnpm workspace，未编译） |
 | [NOTES.md](NOTES.md) | **继续设计的入口**：已定决策、未决问题、下一步该产出的四份东西 |
 | [docs/gate0-measurements.md](docs/gate0-measurements.md) | Gate 0 实测：166 个真实会话里工具执行占墙钟 54.9%，模块切分 §7 的两条 S3 判据都未命中 |
 | [docs/execarm-protocol.md](docs/execarm-protocol.md) | ExecArm 协议设计稿：Kernel（DO）⇄ 执行臂（Container）的传输、帧格式、方法表与验收清单 |

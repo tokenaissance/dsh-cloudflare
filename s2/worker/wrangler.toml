@@ -1,0 +1,17 @@
+name = "dsh-cloudflare-s2"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# One Durable Object per user; it owns the session event table (SQLite).
+[durable_objects]
+bindings = [{ name = "SESSION", class_name = "SessionDO" }]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SessionDO"]
+
+[[r2_buckets]]
+binding = "BLOBS"
+bucket_name = "dsh-cloudflare-s2-blobs"
+
+# TODO: containers binding for the dsh container (dsh --profile web).

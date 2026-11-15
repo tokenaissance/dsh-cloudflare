@@ -1,0 +1,14 @@
+{
+  "name": "@tokenaissance/dsh-session-persistence-do",
+  "version": "0.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@tokenaissance/dsh-s2-core": "workspace:*" },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/schemastery": "*",
+    "@deepseek-ai/dsh-session": "*",
+    "@deepseek-ai/dsh-session-persistence": "*"
+  }
+}

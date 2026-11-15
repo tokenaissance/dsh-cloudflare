@@ -1,0 +1,15 @@
+{
+  "name": "@tokenaissance/dsh-cloudflare-s2-worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250000.0",
+    "wrangler": "^4.0.0"
+  }
+}

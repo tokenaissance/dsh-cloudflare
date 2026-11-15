@@ -1,0 +1,30 @@
+# S2 profile bundle: persistence out of the container.
+# Disables the shipped local providers, inserts the DO/R2/KV providers.
+- id: session-persistence-jsonl
+  disabled: true
+- id: attachment-local
+  disabled: true
+- id: credentials
+  disabled: true
+- id: spill-local
+  disabled: true
+- id: storage-json
+  disabled: true
+- insert:
+    - id: session-persistence-do
+      name: '@tokenaissance/dsh-session-persistence-do'
+      config:
+        endpoint: !!js process.env.DSH_S2_ENDPOINT
+        token: !!js process.env.DSH_S2_TOKEN
+        flushWindowMs: 0
+    - id: storage-do
+      name: '@tokenaissance/dsh-storage-do'
+      config:
+        endpoint: !!js process.env.DSH_S2_ENDPOINT
+        token: !!js process.env.DSH_S2_TOKEN
+    - id: credentials-kv
+      name: '@tokenaissance/dsh-credentials-kv'
+    - id: attachment-r2
+      name: '@tokenaissance/dsh-attachment-r2'
+    - id: spill-r2
+      name: '@tokenaissance/dsh-spill-r2'
