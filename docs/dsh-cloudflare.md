@@ -3,6 +3,7 @@
 **对标**：一个内部参考实现（下称参考实现）在 Workers + Durable Objects + Containers 上的落地形状；已有内部长文，本文不再重复其论证。
 **方法**：读 DSH 源码（`deepseek-harness`，`0.2.2-alpha.2`，git `5bda6f45`）、Cloudflare 官方文档（2026-11 抓取）、参考实现的 `wrangler.example.jsonc` 与 `docs/*`。**没有部署、没有起容器、没有改 DSH 代码。**
 **记号**：✅ 文档/源码直证 ｜ 📄 源码或文档自述、未独立复现 ｜ ⚠️ 我的推断 ｜ ❓ 未核实
+**复核**：2026-11-15 已按官方文档逐条复核本文引用的 Cloudflare 事实（73 条断言 / 19 页来源），差异见 [`docs/cloudflare-facts-2026-11.md`](cloudflare-facts-2026-11.md)。
 
 ![DSH on Cloudflare — 目标架构 / 模块切分 / 落地路线](dsh-cloudflare.arch.png)
 
@@ -89,7 +90,7 @@ Browser ──HTTPS──> Worker（Nitro：SSR/REST/auth/D1）
 | 约束 | 事实 | 对 DSH 的含义 |
 |---|---|---|
 | 容器 = 一台 VM，1:1 挂在一个 DO 上 | `ctx.container.start({image, instance, enableInternet, env, entrypoint, containerSnapshot})` ✅ | "一人一容器" = "一人一 DO" |
-| 磁盘临时 | 睡下→再启回到镜像原始盘；快照 beta（只存文件系统、30 天、≤20 GB）✅ | `$DSH_HOME` 会丢 |
+| 磁盘临时 | 睡下→再启回到镜像原始盘；快照是 public beta（只存文件系统、30 天 TTL、≤20 GB；不可变、不可跨镜像、无 list/delete API、beta 期免费、不支持 jurisdiction），且**仅 `durable_object` policy 支持**——`default` 已弃用，不能创建/恢复快照 ✅ | `$DSH_HOME` 会丢；S2 是 beta 依赖 |
 | 进程 API 是真的 | `exec(cmd[], {stdin,stdout,stderr,cwd,env,user,signal,pty})` → `ExecProcess{stdin,stdout,stderr,pid,isPty,exitCode,kill,resize}`，**无内建超时** ✅ | 有 PTY、有流、有 exitCode；比 参考实现当年强 |
 | **没有额外 fd** | `exec` 只给三条标准流；控制面要么复用流、要么走 `getTcpPort` 的套接字 ✅ | E2B 的死因在这里同样成立：PTC/`run_code` 的控制通道要自己设计 |
 | `output()` 全量进 DO 内存 | 文档明确：`output()` 把输出放进 DO 内存，大输出要自己流式读 ✅ | 同一个"无界缓存"陷阱，必须边读边转 |
@@ -97,7 +98,7 @@ Browser ──HTTPS──> Worker（Nitro：SSR/REST/auth/D1）
 | 活跃判定 | DO 处理请求/跑 alarm/流式响应/持有 `accept()` 的 WS 时容器保活；**容器内代码不算活动**；`setInactivityTimeout` ≤6 h ✅ | 长 turn 必须挂 alarm 心跳 |
 | 实例可被平台停 | 无固定最长运行时间；停之前 SIGTERM 最多等 15 min，再 SIGKILL ✅ | 必须"随时被杀→重启→恢复" |
 | 冷启动 | 官方口径 1–3 s ✅ | 叠加 dsh 启动 ❓，首字节预算 3–8 s |
-| 部署不换 warm 实例 | 新镜像/新 env 只对新实例生效；运行中 `start()` 抛错 ✅ | 版本偏斜是常态，要 `/version` |
+| 部署不换 warm 实例 | **分 policy**：`default` 已弃用，部署会用 rollout 替换运行中实例（默认 10%→100% 步进，逐实例 SIGTERM→最多等 15 min→SIGKILL）；`durable_object` policy 才由应用代码决定何时换实例。运行中 `start()` 抛错 ✅ | "新镜像只对新实例生效"**只在 `durable_object` policy 下成立**；版本偏斜是常态，要 `/version` |
 | DO 限额 | 每对象 10 GB；CPU 30 s/请求（可调 5 min）；**每请求 6 条同时出站连接** ✅ | 反代不烧 CPU，但"再扇出"要数 |
 | Workers 的 Node | `node:fs`=内存 VFS；`node:child_process`/`node:sqlite`/`node:worker_threads`=非功能 stub；`net/http/streams/crypto/zlib` 是真的 ✅ | host 不能进 Worker |
 | 计费 | 含 25 GiB·h / 375 vCPU·min / 200 GB·h；内存 $0.0000025/GiB·s、盘 $0.00000007/GB·s、CPU $0.000020/vCPU·s、出网 $0.025/GB ✅ | 见 §9 |
@@ -200,7 +201,7 @@ Browser ─TLS─> Worker（Access/自有 IdP；**每沙箱一个子域**）
 | 长任务/定时 | **Queues** / **Workflows** | 与容器生命周期解耦 |
 | 业务库 | D1 或 Hyperdrive→Postgres | 别把会话日志放 D1 |
 | 版本可观测 | `version_metadata` + `/version` | warm 实例跑旧代码是常态 |
-| 出网策略 | `interceptOutboundHttp/Https`（128 条上限） | 白名单 + 密钥注入 + SSRF 收敛 |
+| 出网策略 | `interceptOutboundHttp/Https/AllOutboundHttp`（128 entry；一个 hostname 占 v4+v6 两条 → 最多 64 个 hostname；单请求体 ≤100 MiB） | 只拦 HTTP/HTTPS；白名单 + 密钥注入 + SSRF 收敛；容器每次 `start()` 要重注册 |
 
 ---
 
@@ -209,7 +210,7 @@ Browser ─TLS─> Worker（Access/自有 IdP；**每沙箱一个子域**）
 | 落法 | 做法 | 优点 | 缺点 | 建议 |
 |---|---|---|---|---|
 | **S1 盘 + R2 同步** | 回合结束/定时 rsync 到 R2（manifest + 逐文件 PUT + 水位 + 跳过 node_modules）；启动按需拉回 | 0 改动、增量、可审计 | 同步窗口内丢写；需要"刷盘"触发点 | **B 的第一版** |
-| **S2 快照** | `snapshotContainer()` + `start({containerSnapshot})` | 一条 API、整盘、含依赖 | **beta**、30 天、不存内存/进程/挂载/`/run` | 与 S1 并用：S1 是真相，S2 是加速 |
+| **S2 快照** | `snapshotContainer()` + `start({containerSnapshot})` | 一条 API、整盘、含依赖 | **public beta**、30 天、不存内存/进程/挂载（`/run` 未点名 ❓）；**仅 `durable_object` policy 支持**（`default` 已弃用、不能创建/恢复）；不可变、不可跨镜像、无 list/delete API、beta 期免费、不支持 jurisdiction | 与 S1 并用：S1 是真相，S2 是加速；且是"beta 依赖 beta" |
 | **S3 换 `sessionPersistence` 后端** | 会话事件写 DO SQLite / R2；容器只是缓存 | 容器可随时丢 | 要重表达代号/迁移/独占发布/`flock` 租约；实例间仍需单写者 | **规模化后的正解** |
 
 补充：
@@ -222,8 +223,9 @@ Browser ─TLS─> Worker（Access/自有 IdP；**每沙箱一个子域**）
 
 ## 7. 执行、沙箱、出网
 
-- **关掉 DSH 自己的沙箱层。** 容器就是 VM；`bwrap` 要非特权 user namespace、Landlock 要内核 LSM，在托管 VM 里都不可靠 ❓→预估不可用。策略选 `danger-full-access`，把"能碰什么"交给 ①容器边界 ②出网白名单 ③DSH 的 approval（危险工具仍弹审批）。
+- **关掉 DSH 自己的沙箱层。** 容器就是 VM；`bwrap` 要非特权 user namespace、Landlock 要内核 LSM，在托管 VM 里都不可靠 ❓→预估不可用。策略选 `danger-full-access`，把"能碰什么"交给 ①容器边界 ②出网白名单（仅 HTTP/HTTPS，见下条） ③DSH 的 approval（危险工具仍弹审批）。
 - **出网用 `interceptOutboundHttp`**：把模型 host 指到 `WorkerEntrypoint` 注入 AI Gateway token；`enableInternet: false` 时未拦截域名解析会超时，白名单天然生效。这就是 `ExecEgressGateway` 形状。
+  - 白名单有硬边：**只有 HTTP/HTTPS 能被 `interceptOutboundHttp/Https` 拦截**，`enableInternet: false` 下 `git+ssh`、裸 TCP、任意端口全断；HTTPS 需镜像 entrypoint 信任 `/etc/cloudflare/certs/cloudflare-containers-ca.crt`（运行时临时 CA，启动时刷新 trust store）；**拦截在容器停止后失效，每次 `start()` 都要重注册**；128 个 entry、一个 hostname 占 v4+v6 两条 → **最多 64 个 hostname**；经 outbound handler 的单请求体上限 **100 MiB**（超了 413，流式不绕过）。
 - **PTY 可用**：`exec(..., {pty:true})` 合并 stdout、`resize()` 可调，DSH 的 `terminal` 能直连；但 `exec` 只杀直接子进程，`bash -c` 起的进程树要自己收（文档明确）。
 - **控制通道要单独设计**（`run_code`/PTC 类能力）：CF 的 `exec` 没有额外 fd，建议在容器里跑一个小 helper，开一条 TCP 端口当控制面，用 `getTcpPort` 连它；或者接受"控制面复用一条流 + 帧复用 + 通道级流控"。
 - **有界输出**：`exec` 的 `output()` 会把全部输出放进 DO 内存；必须并发读 `stdout`/`stderr` 边转边丢，否则复刻 E2B 的内存问题。
@@ -241,7 +243,7 @@ Browser ─TLS─> Worker（Access/自有 IdP；**每沙箱一个子域**）
 | 保活 | turn 期间每 60 s alarm；turn 结束停。alarm 里不做网络 I/O（参考实现的 30 s 激活预算教训） |
 | 冷启动 | 接受 1–3 s（容器）+ dsh 启动 ❓；用"服务先起、SPA 先可交互、会话按需加载"掩盖 |
 | 驱逐 | 下次请求 `start()` 重建 → 拉回 DSH_HOME → 会话 `open`；内存态（PTY、job、在跑的 turn）**不恢复**，UI 如实显示 |
-| 部署 | 新镜像只对新实例生效；`version_metadata` 暴露"warm 实例跑哪版"，滚动窗口容忍方法缺失 |
+| 部署 | **按 policy**：`durable_object` 下新镜像只对新实例生效，`default` 会用 rollout 替换运行中实例；`version_metadata` 暴露"warm 实例跑哪版"，滚动窗口容忍方法缺失 |
 
 ---
 
@@ -251,13 +253,18 @@ Browser ─TLS─> Worker（Access/自有 IdP；**每沙箱一个子域**）
 
 | 实例 | vCPU · 内存 · 盘 | $/小时 | $/月常驻 | 适合 |
 |---|---|---|---|---|
-| lite | 1/16 · 256 MiB · 2 GB | ≈0.0028 | ≈2.0 | 轻聊/单 session |
-| **basic** | 1/4 · 1 GiB · 4 GB | **≈0.0100** | **≈7.3** | **DSH 单用户（起步）** |
-| standard-1 | 1/2 · 4 GiB · 8 GB | ≈0.038 | ≈27.8 | 多 session / 大仓库 |
-| standard-2 | 1 · 6 GiB · 12 GB | ≈0.057 | ≈41.6 | 重构建 |
+| lite | 1/16 · 256 MiB · 2 GB | ≈0.0028 | ≈2.0（扣额度 ≈1.74） | 轻聊/单 session |
+| **basic** | 1/4 · 1 GiB · 4 GB | **≈0.0100** | **≈7.3（扣额度 ≈7.03）** | **DSH 单用户（起步）** |
+| standard-1 | 1/2 · 4 GiB · 8 GB | ≈0.038 | ≈27.8（扣额度 ≈27.48） | 多 session / 大仓库 |
+| standard-2 | 1 · 6 GiB · 12 GB | ≈0.057 | ≈41.6（扣额度 ≈41.35） | 重构建 |
+| standard-3 | 2 · 8 GiB · 16 GB | ≈0.076 | ≈55.5 | 大仓库 |
+| standard-4 | 4 · 12 GiB · 20 GB | ≈0.113 | ≈82.5 | 重构建 / 多 session |
 
-- CPU 另计 **$0.072/vCPU·h**；一次 5 分钟重构建 ≈ $0.0015。
-- 出网 $0.025/GB（NA/EU，含 1 TB/月）；`npm install` 是主要开销，镜像预装依赖能省。
+- CPU 另计 **$0.072/vCPU·h**；一次 5 分钟重构建 ≈ $0.0015。计费粒度 10 ms（内存/盘按 provisioned，CPU 按 active usage）。
+- Workers Paid 的免费额度 **25 GiB·h / 375 vCPU·min / 200 GB·h** 会把 `basic` 常驻从 ≈$7.3/月压到 **≈$7.03/月**；上表括注即扣额度后的数。
+- `durable_object` policy 可自定义 `vcpu`/`memoryMib`/`diskMb`，下限 1/16 vCPU、256 MiB、2 GB——按 DSH 实测内存调，不必整档跳。
+- 出网按区域：NA/EU $0.025/GB（含 1 TB/月）；Oceania/Korea/Taiwan $0.05/GB（含 500 GB）；其余 $0.04/GB（含 500 GB）。`npm install` 是主要开销，镜像预装依赖能省。
+- 容器另有自己的 Durable Object 计费：一个常驻 DO 约 **328,500 GB-s/月**，仍在 DO 的 400,000 GB-s/月免费额度内，可忽略。
 - **按"活跃小时"计价**，不是按用户数：一天用 2 小时 ≈ $0.02/天。真正的成本是"打开页面就不睡"的常驻和冷启动。
 
 ---
@@ -293,21 +300,25 @@ Browser ─TLS─> Worker（Access/自有 IdP；**每沙箱一个子域**）
 ## 11. 风险与未核实
 
 **会咬人的**
-1. **磁盘临时 + 快照 beta**：B 的唯一单点。
+1. **磁盘临时 + 快照 beta + policy 前提**：B 的唯一单点；快照只在 `durable_object` policy 下可用（`default` 已弃用、不能创建/恢复），且不可变、不可跨镜像、无 list/delete API、靠 30 天 TTL。
 2. **`flock` 租约**：决定了 home 不能放对象存储，S3 后端必须自己实现租约。
-3. **部署不换 warm 实例**：镜像版本与 DO 代码短期错配，要 `/version` + 兼容窗口。
+3. **部署会换 warm 实例（视 policy）**：`default` 已弃用，部署按 rollout（10%→100%，逐实例 SIGTERM 最多等 15 min）替换运行中实例；只有 `durable_object` 才是"应用决定何时换"。镜像版本与 DO 代码短期错配是常态，要 `/version` + 兼容窗口。
 4. **"打开页面就不睡"**：WS 保活 = 计费，要有"离开即断"。
 5. **容器 root 无约束**：`durable_object` 策略下 `exec` 的 `user` **不降权**（文档明说）→ 只能一租户一容器。
 6. **镜像尺寸**：`lite` 2 GB 盘；`npm i -g` 的重量未实测 ❓。
 7. **6 条出站连接/请求**：DO 同时反代 WS + 反代 HTTP + 写 R2 + 调模型时容易踩。
 8. **插件安装**：用户装插件要 pnpm + 网络 + 可写目录，`$DSH_HOME` 的持久化预算要给够。
+9. **出网只认 HTTP/HTTPS**：`enableInternet:false` 下 `git+ssh`/裸 TCP/任意端口全断；HTTPS 要在 entrypoint 装 CA；拦截每次 `start()` 后要重注册（否则静默断网）；白名单只有 64 个 hostname、单请求体 100 MiB。
+10. **S2 是 beta 依赖**：快照需要 `durable_object` policy（仍是 public beta，且 policy 不可变、换 policy 要重建应用与全部实例），快照本身也是 public beta；两者任一变化 S2 即不可用。
 
 **未核实（别当结论）**
 - dsh 在 CF 容器里的启动耗时、内存峰值、镜像体积。
-- 容器 VM 内 bwrap/Landlock 是否可用（本文按"不可用"设计）。
-- `container.exec` 是否需要镜像内置 `sandbox-shim`（官方示例都 COPY 了它，DO API 文档没列为前提）❓。
+- 容器 VM 内 bwrap/Landlock 是否可用（Firecracker microVM + 独立内核，文档未说明 userns/LSM；本文按"不可用"设计）❓。
+- `container.exec` 是否需要镜像内置 `sandbox-shim`（Containers 全部页面无此词，仍是开放问题）❓。
+- 快照是否覆盖 `/run`：官方只说"separately mounted filesystems"，没点名 `/run` ❓。
+- 快照 GA 日期与 GA 后定价（public beta 期免费）❓。
 - DO 长连接（WS）在 dsh 帧量下的实际行为与费用。
-- 快照"恢复后再写"的性能（文档只说副本/copy-on-write）。
+- 快照"恢复后再写"的性能（文档只说不可变/需重打，未提 COW 写放大）❓。
 
 ---
 

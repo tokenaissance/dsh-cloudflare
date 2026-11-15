@@ -25,6 +25,10 @@
 | [docs/dsh-cloudflare.arch.png](docs/dsh-cloudflare.arch.png) | 架构图（上：目标架构；中：切分；下：路线） |
 | [diagrams/dsh-cloudflare.excalidraw](diagrams/dsh-cloudflare.excalidraw) | 架构图的可编辑源 |
 | [NOTES.md](NOTES.md) | **继续设计的入口**：已定决策、未决问题、下一步该产出的四份东西 |
+| [docs/gate0-measurements.md](docs/gate0-measurements.md) | Gate 0 实测：166 个真实会话里工具执行占墙钟 54.9%，模块切分 §7 的两条 S3 判据都未命中 |
+| [docs/execarm-protocol.md](docs/execarm-protocol.md) | ExecArm 协议设计稿：Kernel（DO）⇄ 执行臂（Container）的传输、帧格式、方法表与验收清单 |
+| [docs/do-sqlite-schema.md](docs/do-sqlite-schema.md) | DO SQLite 会话事件表 schema、代号/租约与迁移（S2 实现级设计稿） |
+| [docs/cloudflare-facts-2026-11.md](docs/cloudflare-facts-2026-11.md) | Cloudflare 事实复核（2026-11-15）：73 条断言的 ✅/🔄/❓ 判定、19 页官方来源、与本仓库设计文档的差异表 |
 
 ## 怎么继续（在另一台机器的 DSH 里）
 
