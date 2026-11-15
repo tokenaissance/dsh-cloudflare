@@ -1,0 +1,41 @@
+# Local smoke-test config for `/v1/sessions` (wrangler dev, Miniflare).
+#
+# Identical to wrangler.toml except for the `[[containers]]` block: `wrangler dev`
+# builds container images with Docker, which is unavailable/unsupported here, and
+# the `/v1/sessions` path only needs the SessionDO binding. Keep this file in sync
+# with wrangler.toml when bindings change.
+name = "dsh-cloudflare-smoke"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[durable_objects.bindings]]
+name = "SESSION"
+class_name = "SessionDO"
+
+[[durable_objects.bindings]]
+name = "WORKSPACE"
+class_name = "WorkspaceDO"
+
+# `exports` (not `migrations`) declares the SQLite-backed DO classes.
+[exports.SessionDO]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.WorkspaceDO]
+type = "durable-object"
+storage = "sqlite"
+
+[[r2_buckets]]
+binding = "BLOBS"
+bucket_name = "dsh-cloudflare-blobs"
+
+[[kv_namespaces]]
+binding = "CREDENTIALS"
+id = "TODO-replace-with-real-kv-id"
+
+[vars]
+BASE_DOMAIN = "dsh.example"
+# Cloudflare Access (production): team domain + application AUD.
+ACCESS_TEAM = ""
+ACCESS_AUD = ""

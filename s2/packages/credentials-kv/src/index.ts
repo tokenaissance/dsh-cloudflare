@@ -10,7 +10,7 @@ export const name = 'credentials-kv'
 
 export class KvCredentialProvider extends CredentialProvider {
   constructor(ctx: Context, private readonly client: S2Client, private readonly namespace = 'credentials') {
-    super(ctx, 'credentials')
+    super(ctx)
   }
 
   /** TODO: resolve an env-style ref to a secret via the Worker. */

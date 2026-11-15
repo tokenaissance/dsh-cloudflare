@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "ESNext.Disposable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": ["@cloudflare/workers-types"],
+    "paths": {
+      "@deepseek-ai/cordis": ["../../../deepseek-harness/vendor/cordis/lib/types/index.d.ts"],
+      "@deepseek-ai/schemastery": ["../../../deepseek-harness/vendor/schemastery/lib/types/index.d.ts"],
+      "@deepseek-ai/dsh-session": ["../../../deepseek-harness/packages/core/session/lib/types/index.d.ts"],
+      "@deepseek-ai/dsh-session/*": ["../../../deepseek-harness/packages/core/session/lib/types/*"],
+      "@deepseek-ai/dsh-session-persistence": ["../../../deepseek-harness/packages/session/session-persistence/lib/types/index.d.ts"],
+      "@deepseek-ai/dsh-session-persistence/*": ["../../../deepseek-harness/packages/session/session-persistence/lib/types/*"],
+      "@deepseek-ai/dsh-storage": ["../../../deepseek-harness/packages/storage/storage/lib/types/index.d.ts"],
+      "@deepseek-ai/dsh-credentials": ["../../../deepseek-harness/packages/credentials/credentials/lib/types/index.d.ts"],
+      "@deepseek-ai/dsh-attachment": ["../../../deepseek-harness/packages/attachment/attachment/lib/types/index.d.ts"],
+      "@deepseek-ai/dsh-spill": ["../../../deepseek-harness/packages/spill/spill/lib/types/index.d.ts"],
+      "@tokenaissance/dsh-s2-core": ["../s2/packages/s2-core/src/index.ts"]
+    }
+  },
+  "include": ["packages/*/src/**/*.ts", "worker/src/**/*.ts", "types/**/*.d.ts"]
+}

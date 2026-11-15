@@ -2,7 +2,7 @@
 
 DSH on Cloudflare 的 **S2 运行时包**：把持久面搬出容器（会话事件 → DO SQLite，附件/spill → R2，设置/凭据 → DO KV / Worker Secrets），容器里继续跑完整 `dsh --profile web`。
 
-> 状态：v1。`s2/worker` 是裸 Worker + Access + DSH SPA（Worker + SessionDO + WorkspaceDO + 容器镜像），provider 包仍是接口骨架；未编译、未部署。
+> 状态：v1。`s2/worker` 是裸 Worker + Access + DSH SPA（Worker + SessionDO + WorkspaceDO + 容器镜像），provider 包仍是接口骨架；已通过 rc.3 类型检查与 `/v1/sessions` 本地冒烟，未部署。
 > 设计依据：`tokenaissance/dsh-cloudflare` 仓库的 `docs/dsh-cloudflare.md`、`docs/do-sqlite-schema.md`、`docs/execarm-protocol.md`、`docs/cloudflare-facts-2026-11.md`。
 
 ## 为什么不用改 DSH 源码
@@ -36,3 +36,38 @@ bundle 的 `cordis.patch.yml` 把 `session-persistence-jsonl` / `attachment-loca
 2. `spill` locator 用 R2 路径，确认 retrieval hint 文案不指向本地路径；
 3. `settings`/`storage` 是否有绕过 seam 直接读文件的地方（目前 grep 未发现）；
 4. `append` 的批量/flush 策略（每 turn 数十次 append，需要合并窗口）。
+
+## 类型检查与本地冒烟
+
+类型基线是 **DSH checkout `0.2.2-rc.3`**（本机 `/home/dell/src/deepseek-harness`）：
+`s2/tsconfig.json` 用 `paths` 把 `@deepseek-ai/cordis`、`@deepseek-ai/schemastery`、
+`@deepseek-ai/dsh-session`、`@deepseek-ai/dsh-session-persistence`、`@deepseek-ai/dsh-storage`、
+`@deepseek-ai/dsh-credentials`、`@deepseek-ai/dsh-attachment`、`@deepseek-ai/dsh-spill` 指向该
+checkout 已构建的 `lib/types`。仓库里**不安装** npm 上的 `@deepseek-ai/*`：npm 上仍是
+`0.0.1-rc.1`，与 rc.3 的抽象契约不一致。容器镜像里的运行时仍是 `0.2.2-rc.1`
+（`worker/containers/dsh/Dockerfile`）——即「**类型基线 rc.3、运行时 rc.1**」。
+
+前提：checkout 位于 `s2/tsconfig.json` 的 `../../../deepseek-harness`（即仓库根目录的
+`../../deepseek-harness`）；换位置时改 `tsconfig.json` 的 `paths`。
+
+```sh
+cd s2
+pnpm install --config.auto-install-peers=false   # 不自动拉 npm 上的 @deepseek-ai/* peer
+pnpm typecheck                                   # tsc -p tsconfig.json --noEmit
+```
+
+本地冒烟（Miniflare）：`wrangler dev` 会为 `[[containers]]` 调 Docker 构建镜像，本地没有
+buildx 时起不来。`worker/wrangler.smoke.toml` 去掉该块、保留 SESSION/WORKSPACE/R2/KV 绑定与
+`[exports.*]`，只跑 `/v1/sessions`：
+
+```sh
+cd s2/worker
+pnpm smoke                       # = bash scripts/smoke-sessions.sh：wrangler dev + create/append/read/list/conflict/lease 七步断言
+```
+
+脚本用 `--persist-to $(mktemp -d)` 隔离 DO SQLite（默认 `.wrangler/state` 会跨次运行保留，
+导致第二次 `expectedNextSeq=0` 直接 409）；未配置 `ACCESS_TEAM`/`ACCESS_AUD` 时，本地鉴权用
+`cf-access-authenticated-user-email` + 同值的 `x-dev-user`。手工调用时同理带这两个头。
+
+`worker/src/workspace-do.ts` 的 `[[containers]]` 路径（容器启动、TCP 端口转发）只能部署后在
+Cloudflare 上验证，本地冒烟覆盖不到。
