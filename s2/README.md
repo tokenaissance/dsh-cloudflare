@@ -69,6 +69,10 @@ pnpm smoke                       # = bash scripts/smoke-sessions.sh：wrangler d
 导致第二次 `expectedNextSeq=0` 直接 409）；未配置 `ACCESS_TEAM`/`ACCESS_AUD` 时，本地鉴权用
 `cf-access-authenticated-user-email` + 同值的 `x-dev-user`。手工调用时同理带这两个头。
 
+**注意**：这个 dev 兜底只在本地 Miniflare 有效——Cloudflare 边缘会剥离 `cf-*` 请求头，
+所以部署后用 `wrangler secret put S2_SERVICE_SECRET` 并带 `Authorization: Bearer v1.<b64(user)>.<b64(hmac)>`。
+2026-11-15 已在真实边缘（经 SG 出口）用服务令牌跑通同样的 7 步冒烟。
+
 `worker/src/workspace-do.ts` 的 `[[containers]]` 路径（容器启动、TCP 端口转发）只能部署后在
 Cloudflare 上验证，本地冒烟覆盖不到。
 

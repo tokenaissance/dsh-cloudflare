@@ -32,7 +32,7 @@ bucket_name = "dsh-cloudflare-blobs"
 
 [[kv_namespaces]]
 binding = "CREDENTIALS"
-id = "TODO-replace-with-real-kv-id"
+id = "6ef568ac1b394a06b40536c20b35b901"
 
 [vars]
 BASE_DOMAIN = "dsh.example"
