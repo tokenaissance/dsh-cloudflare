@@ -12,8 +12,9 @@
  * Cookie shape (`@deepseek-ai/dsh-client-connection`, browser-session): the
  * name is `dsh-auth-` + base64url(sha256(authority)) and the value is an
  * HMAC-signed payload bound to that authority. The DO forwards with
- * `Host: container`, so the authority is `container` on both the exchange and
- * every proxied request — the cookie name and the signed audience always match.
+ * the tenant authority (or `container` when the DO has no handle) on both the
+ * exchange and every proxied request — the cookie name and the signed audience
+ * always match.
  *
  * The launch token is never logged: diagnostics only ever mention its length or
  * a short prefix.
