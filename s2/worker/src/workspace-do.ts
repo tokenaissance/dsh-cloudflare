@@ -47,7 +47,8 @@ export class WorkspaceDO extends DurableObject<Env> {
     const port = container.getTcpPort(PORT)
     for (let attempt = 0; attempt < 100; attempt++) {
       try {
-        const res = await port.fetch('http://container/health', { signal: AbortSignal.timeout(1000) })
+        // DSH web has no dedicated /health route; the SPA fallback at / is the readiness signal.
+        const res = await port.fetch('http://container/', { signal: AbortSignal.timeout(1000) })
         await res.body?.cancel()
         if (res.ok) return
       } catch {

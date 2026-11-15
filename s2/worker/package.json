@@ -9,9 +9,6 @@
     "deploy": "wrangler deploy",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "@cloudflare/containers": "^0.3.0"
-  },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250000.0",
     "wrangler": "^4.0.0"

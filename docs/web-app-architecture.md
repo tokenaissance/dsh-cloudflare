@@ -28,7 +28,7 @@ app.example                 -> Worker（Access 鉴权、落地页、/health、/v
 
 1. 浏览器 → `https://<handle>.app.example`（Access 校验后带用户邮箱头）。
 2. Worker：校验 `cf-access-authenticated-user-email`；按 host 取 handle；`WORKSPACE.idFromName("ws:"+handle)`。
-3. `WorkspaceDO`：确保容器已启动（`@cloudflare/containers` 的 `Container` 基类负责 start/sleep），然后 `fetch(request)` 原样转给容器 8080。
+3. `WorkspaceDO`：用 `ctx.container`（Durable Object Container API）启动并保活容器，然后 `getTcpPort(8080).fetch(request)` 原样转给容器（含 WS upgrade）。
 4. 容器内 `dsh --profile web`：处理 SPA、REST、WS mux；工具在容器内执行。
 5. 容器侧 provider → `https://api.app.example/v1/*` → Worker → `SessionDO`（事件）/ R2（blob）/ KV（凭据）。
 6. 模型出网：容器 `enableInternet=false`，只经 Worker 的出网代理（后续 W3）注入 AI Gateway token。
@@ -78,7 +78,7 @@ app.example                 -> Worker（Access 鉴权、落地页、/health、/v
 
 ## 7. 复核发现（2026-11-15）
 
-对着代码与 Cloudflare 事实复核 S2/S3 方案，发现 5 处需要修正或补设计：
+对着代码与 Cloudflare 事实复核 S2/S3 方案，共发现 7 处：5 处待补（下），2 处已修（本节末）。
 
 1. **provider → Worker 的鉴权缺口（S2 必须补）**：Worker 当前只信任 `cf-access-authenticated-user-email`（浏览器请求带）。容器侧 provider 调 `/v1/*` 时没有这个头，会 401。需要**每容器服务令牌**：`WorkspaceDO` 启动容器时签发 `DSH_S2_TOKEN`（HMAC 或 KV 记录），Worker 校验后映射回用户；令牌随容器停止作废。
 2. **provider 出网（S2 的 W3 依赖）**：`enableInternet=false` 时，容器调 `api.app.example/v1` 也是出站 HTTP，必须落在 `interceptOutboundHttp` 白名单里、并让容器信任 Cloudflare CA；拦截在容器停止后失效、每次 start 重注册。W0/W1 可以先用 `enableInternet=true` 跑通，W3 再收紧。
