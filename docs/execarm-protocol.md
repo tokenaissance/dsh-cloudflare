@@ -13,6 +13,7 @@
 ## 目录
 
 - [0. 摘要](#0-摘要)
+- [0.5 与 LayerFS worker 的异同](#05-与-layerfs-worker-的异同)
 - [1. 目标与范围](#1-目标与范围)
 - [2. 传输与会话](#2-传输与会话)
 - [3. 帧格式](#3-帧格式)
@@ -32,6 +33,28 @@ ExecArm 是容器里的一个 Node helper：用容器本机的 trusted local pro
 3. **不缓冲全量**：pipe 靠信用窗口把背压传到子进程的 OS 管道；collect 只留有界尾部 + 容器内 spill，按偏移读（对应 `SubprocessOutputReader`）✅。
 4. **取消是显式 RPC**（`cancel{id}` → helper 对受管进程组 TERM→KILL）；**断连不重放**，未观察到的一律 `OUTCOME_UNKNOWN`。
 5. **句柄不跨实例**：helper/容器重启后旧 id 全作废，Kernel 从不持久化 ExecArm 句柄。
+
+## 0.5 与 LayerFS worker 的异同
+
+ExecArm 和本机 LayerFS 的 worker 定位很像：都是"控制面持有状态、执行面是一台带文件与进程能力的远程臂"。但两者解决的不是同一个问题，不能互相替代。
+
+| | LayerFS worker | ExecArm |
+|---|---|---|
+| 控制面 | `layerfs` host + Store：版本、分支、提交 | DO 里的 kernel：会话事件、审批、模型 |
+| 执行面 | 容器里的 daemon：FUSE 挂载 workspace、`workspace exec`、文件 RPC | 容器里的 Node helper：`fs.*` / `proc.*` / `pty.*` |
+| 文件视图 | 挂载的是**某个 branch 的版本树**，可 commit 回写 | 容器的临时盘，要持久化得自己备份 |
+| 传输 | host ↔ worker 的请求/响应 RPC | 控制 WS（JSON-RPC）+ 数据 WS（二进制帧、信用窗口） |
+| 生命周期 | workspace 挂载期间隔离 | 随容器起停，句柄不跨实例 |
+
+三个关键差异：
+
+1. **版本化**：LayerFS worker 背后是 Store（提交、分支、diff、历史），它同时是执行面和版本数据库；ExecArm 只是执行面，没有任何版本概念。
+2. **流控形状**：LayerFS 的 exec 是一条命令 + 三路输出的请求/响应；ExecArm 要的是控制通道与程序流分离、逐通道背压、PTY 双向——E2B 死在这里，LayerFS worker 没有解决也不需要解决。
+3. **信任边界**：LayerFS worker 跑在用户自己的机器/容器里、Store 在 host；ExecArm 的容器是租户容器、控制面在公网另一侧的 DO，鉴权、帧限额、断连语义都要重做。
+
+可借鉴之处：ExecArm 的文件/进程 API 可以沿用 LayerFS worker 的分层（文件操作、进程、终端分组），但要补流式/PTY/背压/不重放；反过来，LayerFS 的"workspace = branch 挂载 + commit"可以当 S2/S3 工作区版本化的候选后端（代价是引入 daemon 与 Store 的落点）。
+
+**结论**：ExecArm ≈ LayerFS worker 去掉版本化、加上流控与公网信任模型的变体；不能直接拿 LayerFS worker 当 ExecArm 用，但分层与 workspace 语义值得抄。
 
 ## 1. 目标与范围
 
