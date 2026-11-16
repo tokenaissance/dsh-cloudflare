@@ -198,3 +198,10 @@
 - 差异表 X1–X15 共 **15** 处：🔄 **7**、✅ **4**（"原文对、只是没写全"）、❓ **4**。最要紧的三处是：**scheduling policy 的弃用/beta 状态（X15）**、**部署/镜像更新语义随 policy 分叉（X1）**、**出网只支持 HTTP/HTTPS 且 HTTPS 要装 CA、拦截要重注册（X8）**。
 - 没有发现"定价变化"或"限额变化"级别的推翻性变化：§9 的单价与四档数字全部仍对，§3 的 DO 限额、SIGTERM 15 min、快照 30 天/20 GB、6 h 上限、1–3 s 冷启动全部仍对。
 - 抓取失败：无（19 个来源全部 HTTP 200）。仅旧路径 404，已改用新路径。
+
+## 6. 部署实测补充（2026-11-16，dsh-cloudflare-saas）
+
+- **容器网络**：Cloudflare 容器里接口是 `cfeth0`（`10.0.0.1/24`），`lo` 之外没有 `eth0`；`/etc/hosts` 只有 `localhost`，`getent hosts $(hostname)` 为空。
+- **`hostname -i` / `hostname -I` 返回空**：entrypoint 不能依赖它做 `--host`；需要轮询 `ip -4 -o addr show scope global`（或 node `os.networkInterfaces`）——接口在 PID 1 启动后才 up，必须重试（约 20 s）。
+- **`*.tokenaissance.com/*` 通配路由会抢走 `dsh.tokenaissance.com`**（当前 GUI 主机），破坏现有环境；生产路由只放 `app.tokenaissance.com/*`，租户子域必须用专用通配子域或 per-handle Custom Domain。
+- **OAuth 凭据不能调 Custom Domain / DNS API**（`Method not allowed for this authentication scheme`）；这些操作需要 API token（Zone DNS/Workers Routes 权限）。

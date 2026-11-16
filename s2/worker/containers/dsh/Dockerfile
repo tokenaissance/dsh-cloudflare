@@ -2,7 +2,7 @@
 FROM node:24-bookworm-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl \
+ && apt-get install -y --no-install-recommends git ripgrep ca-certificates curl iproute2 \
  && rm -rf /var/lib/apt/lists/*
 
 # Pin the DSH build (S2 v1).

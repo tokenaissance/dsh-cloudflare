@@ -8,12 +8,34 @@ if [ "$#" -gt 0 ]; then
   exec "$@"
 fi
 HOST="${DSH_BIND_HOST:-}"
+
+# Pick the first non-loopback IPv4 address. The Cloudflare container runtime
+# brings `cfeth0` up a moment after PID 1 starts, so poll for up to ~20s
+# instead of reading the interface list only once.
+find_ip() {
+  ip -4 -o addr show scope global 2>/dev/null | awk 'NR==1{split($4,a,"/");print a[1];exit}'
+  return 0
+}
 if [ -z "$HOST" ]; then
-  HOST="$(hostname -i 2>/dev/null | awk '{print $1}')"
+  i=0
+  while [ "$i" -lt 100 ]; do
+    HOST="$(find_ip)"
+    [ -n "$HOST" ] && break
+    HOST="$(node -e 'const n=require("os").networkInterfaces();for(const k of Object.keys(n))for(const a of n[k])if(a.family==="IPv4"&&!a.internal){process.stdout.write(a.address);process.exit(0)}' 2>/dev/null)"
+    [ -n "$HOST" ] && break
+    HOST="$(getent hosts "$(hostname)" 2>/dev/null | awk 'NR==1{print $1}')"
+    [ -n "$HOST" ] && break
+    HOST="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    [ -n "$HOST" ] && break
+    i=$((i + 1))
+    sleep 0.2
+  done
 fi
 if [ -z "$HOST" ]; then
-  HOST="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  echo "dsh-entrypoint: no concrete IPv4 bind address found" >&2
+  exit 1
 fi
+
 # Restore workspace/profile from the control plane on cold start (S2 v1).
 if [ "${DSH_S2_RESTORE:-0}" = "1" ]; then
   /usr/local/bin/dsh-restore.sh || echo "dsh-restore: restore failed; starting with an empty workspace" >&2
