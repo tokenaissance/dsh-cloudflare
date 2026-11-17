@@ -54,3 +54,33 @@ cd dsh-cloudflare
 
 - 本文档集不含任何生产凭据、不含部署脚本；所有 Cloudflare 数字附了官方文档出处，所有 DSH 结论附了源码路径。
 - 未实测项集中在 `docs/dsh-cloudflare.md` §11：容器内 dsh 启动耗时/内存/镜像体积、VM 内 bwrap/Landlock 是否可用、`exec` 是否依赖镜像内的 `sandbox-shim`、WS 长连接的实际行为与费用、快照恢复后的写入性能。
+
+## Deploy on your own Cloudflare
+
+This repository is the open-source, self-hosted path: the runtime plus the
+Cloudflare Access application variant, without any third-party SaaS boilerplate code. You can
+deploy it to your own Cloudflare account and put Cloudflare Access in front
+of it.
+
+Public deployments should display the "Powered by Tokenaissance LLC" badge in
+the site footer, as described in [TRADEMARK.md](TRADEMARK.md):
+
+```html
+<a href="https://tokenaissance.com" rel="noopener">
+  <img src="https://tokenaissance.com/badge/powered-by.svg"
+       alt="Powered by Tokenaissance LLC" height="24">
+</a>
+```
+
+## License
+
+- **Code**: [MIT](LICENSE) — `Copyright (c) 2026 Tokenaissance LLC`.
+- **Attribution and brand policy**: [NOTICE](NOTICE) and
+  [TRADEMARK.md](TRADEMARK.md).
+- The MIT License grants copyright permissions only; it does not grant
+  trademark rights. The badge request in TRADEMARK.md is a brand policy, not
+  a condition of the MIT License.
+- This repository contains no third-party SaaS boilerplate code. DSH (DeepSeek Harness)
+  is a third-party dependency under the MIT License; see [NOTICE](NOTICE).
+
+<!-- TODO(legal): replace with the verified legal name -->

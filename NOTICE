@@ -1,0 +1,38 @@
+<!-- TODO(legal): replace with the verified legal name -->
+
+# NOTICE
+
+DSH on Cloudflare
+
+Copyright (c) 2026 Tokenaissance LLC. All rights reserved.
+
+Tokenaissance LLC is the copyright holder and licensor of the DSH on
+Cloudflare software distributed in this repository under the MIT License
+(see LICENSE).
+
+## Trademark attribution
+
+The name "Tokenaissance", the "Tokenaissance" word mark, the "Powered by
+Tokenaissance LLC" badge and the associated logos are trademarks of
+Tokenaissance LLC. Their use is governed by TRADEMARK.md. The MIT License
+grants copyright permissions only and does not grant any trademark rights.
+
+## No endorsement
+
+This software is provided "as is", without warranty of any kind. Nothing in
+this repository constitutes an endorsement by, sponsorship from, or
+affiliation with any third party. Any third-party product, service or
+company name mentioned in this repository is the property of its respective
+owner and is used for identification purposes only.
+
+## Third-party dependencies
+
+- DeepSeek Harness (DSH), https://github.com/deepseek-ai/deepseek-harness,
+  is a third-party dependency of this project and is distributed under the
+  MIT License. It is not original work of this repository.
+- This repository does not contain code from any third-party SaaS
+  boilerplate. The commercial template-based application variant is
+  maintained in a separate private repository and is not part of this
+  open-source release.
+- Other third-party components remain under their respective licenses; see
+  the license files shipped with those components.
