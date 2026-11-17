@@ -1,5 +1,3 @@
-<!-- TODO(legal): replace with the verified legal name -->
-
 # Trademark Policy
 
 This policy describes how the Tokenaissance LLC marks may be used with this
