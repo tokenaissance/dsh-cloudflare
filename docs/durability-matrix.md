@@ -19,7 +19,7 @@
 
 | # | 数据 | 本地路径 | 写入方 | 需要持久 | S2 目标 | 状态 |
 |---|---|---|---|---|---|---|
-| 1 | 会话事件日志（真相源） | `sessions/<projectKey>/<sessionId>/v*.jsonl.zstd` | `session-persistence-jsonl` | 是 | `SessionDO` SQLite（`s2/session-do.ts`） | ✅ 已实现 |
+| 1 | 会话事件日志（真相源） | `sessions/<projectKey>/<sessionId>/v*.jsonl.zstd` | `session-persistence-jsonl` | 是 | `SessionDO` SQLite（`runtime/worker/src/session-do.ts`） | ✅ 已实现 |
 | 2 | 会话投影缓存（标题、列表索引） | `storages/session_projcache/**` | `storage-json` | 是（可由事件重建） | `storage-do`（DO KV） | ✅ |
 | 3 | 其他 storage kv（workspace 注册表、schedule、模型目录等） | `storages/<domain>/**` | `storage-json` | 是 | `storage-do`（DO KV） | ✅ |
 | 4 | 凭据 | `.credentials.yaml` | `credentials-local` | 是（敏感） | `credentials-kv`（KV）+ Worker Secrets | ✅（一致性见 §4） |

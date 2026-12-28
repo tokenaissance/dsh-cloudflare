@@ -1,0 +1,9 @@
+- id: session-persistence-jsonl
+  disabled: true
+- insert:
+    - id: session-persistence-do
+      name: '@tokenaissance/dsh-session-persistence-do'
+      config:
+        endpoint: !!js process.env.DSH_S2_ENDPOINT
+        token: !!js process.env.DSH_S2_TOKEN
+        flushWindowMs: 0

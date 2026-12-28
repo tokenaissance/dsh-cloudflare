@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "ESNext.Disposable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": ["@cloudflare/workers-types"],
+    "paths": {
+      "@tokenaissance/dsh-s2-core": ["./packages/s2-core/src/index.ts"]
+    }
+  },
+  "include": ["packages/*/src/**/*.ts", "worker/src/**/*.ts", "worker/tests/**/*.ts", "types/**/*.d.ts"]
+}

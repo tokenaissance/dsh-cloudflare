@@ -1,0 +1,43 @@
+name = "dsh-cloudflare-egress-test"
+main = "tests/egress-worker.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[containers]]
+class_name = "EgressProbe"
+scheduling_policy = "durable_object"
+
+[containers.images.dsh]
+dockerfile = "./containers/dsh/Dockerfile"
+build_context = ".."
+
+[[durable_objects.bindings]]
+name = "SESSION"
+class_name = "SessionDO"
+
+[[durable_objects.bindings]]
+name = "WORKSPACE"
+class_name = "EgressProbe"
+
+[exports.SessionDO]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.EgressProbe]
+type = "durable-object"
+storage = "sqlite"
+
+[[r2_buckets]]
+binding = "BLOBS"
+bucket_name = "dsh-cloudflare-egress-test-blobs"
+
+[[kv_namespaces]]
+binding = "CREDENTIALS"
+id = "6ef568ac1b394a06b40536c20b35b901"
+
+[vars]
+BASE_DOMAIN = "dsh.example"
+OWNER_EMAIL = "egress-test@example.com"
+WORKSPACE_HANDLE = "dev"
+DSH_CONTAINER_BIND_HOST = "127.0.0.1"
+S2_SERVICE_SECRET = "local-test-only-secret"
