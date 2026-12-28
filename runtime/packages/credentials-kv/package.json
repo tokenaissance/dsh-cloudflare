@@ -1,0 +1,9 @@
+{
+  "name": "@tokenaissance/dsh-credentials-kv",
+  "version": "0.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@tokenaissance/dsh-s2-core": "workspace:*" },
+  "peerDependencies": { "@deepseek-ai/cordis": "~4.3.0", "@deepseek-ai/dsh-credentials": "0.4.0-rc.1" }
+}

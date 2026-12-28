@@ -1,0 +1,19 @@
+{
+  "name": "@tokenaissance/dsh-cloudflare-worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p ../tsconfig.json --noEmit",
+    "smoke": "bash scripts/smoke-sessions.sh",
+    "smoke:recovery": "bash scripts/smoke-recovery.sh",
+    "smoke:egress": "bash scripts/smoke-egress.sh"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261113.1",
+    "wrangler": "^4.0.0"
+  }
+}

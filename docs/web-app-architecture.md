@@ -1,7 +1,7 @@
 # dsh-cloudflare 的 web app 架构
 
 > **定位**：`dsh-cloudflare` 是 DSH on Cloudflare 的产品仓库：一个 Cloudflare web app，用户在浏览器里使用装在容器中的 `dsh --profile web`，持久面按 **S2** 放在 Durable Objects / R2 / KV。
-> **实现**：自研，`s2/` 是 runtime provider 包 + Worker/DO。本文只定形状与取舍。
+> **实现**：自研，`runtime/` 是 runtime provider 包 + Worker/DO。本文只定形状与取舍。
 > **记号**：✅ 直证 ｜ 📄 自述 ｜ ⚠️ 推断 ｜ ❓ 未核实。
 
 > 术语（S1/S2/S3、V1/V2、W0–W5）见 [`docs/glossary.md`](./glossary.md)。产品化路线（账户/计费/控制台/配额）见 [`docs/v2-plan.md`](./v2-plan.md)。
@@ -39,13 +39,13 @@ app.example                 -> Worker（better-auth 鉴权、落地页、/health
 
 | 组件 | 职责 | 状态 |
 |---|---|---|
-| Worker（`s2/worker/src/index.ts`） | 鉴权、Host 分流、`/v1` 控制面 | v1 已写 |
+| Worker（`runtime/worker/src/index.ts`） | 鉴权、Host 分流、`/v1` 控制面 | v1 已写 |
 | `SessionDO`（`session-do.ts`） | 会话事件表（SQLite）、`expectedNextSeq` CAS、列表 | v1 已写 |
 | `WorkspaceDO`（`workspace-do.ts`） | `DurableObject` + `ctx.container`：start / `setInactivityTimeout` / `getTcpPort(8080).fetch`（HTTP + WS），健康探测 | v1 已写 |
 | Container 镜像（`containers/dsh/Dockerfile`） | node:24 + dsh `0.2.2-rc.1`，entrypoint `dsh web --port 8080` | v1 已写 |
-| `s2/packages/session-persistence-do` | `ctx.sessionPersistence` provider | 接口骨架，TODO |
-| `s2/packages/attachment-r2` / `spill-r2` | 附件 / spill 的 R2 provider | 接口骨架，TODO |
-| `s2/packages/credentials-kv` / `storage-do` | 凭据 / 存储 provider | 接口骨架，TODO |
+| `runtime/packages/session-persistence-do` | `ctx.sessionPersistence` provider | 接口骨架，TODO |
+| `runtime/packages/attachment-r2` / `spill-r2` | 附件 / spill 的 R2 provider | 接口骨架，TODO |
+| `runtime/packages/credentials-kv` / `storage-do` | 凭据 / 存储 provider | 接口骨架，TODO |
 | 出网代理（Worker） | 白名单 + 注入 AI Gateway token | 未写（W3） |
 | R2 备份（W2） | `$DSH_HOME` 快照/恢复 | 未写 |
 

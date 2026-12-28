@@ -1,0 +1,49 @@
+name = "dsh-cloudflare"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# One container-backed DO per user; the DO chooses the image at start().
+[[containers]]
+class_name = "WorkspaceDO"
+scheduling_policy = "durable_object"
+
+[containers.images.dsh]
+dockerfile = "./containers/dsh/Dockerfile"
+build_context = ".."
+
+[[durable_objects.bindings]]
+name = "SESSION"
+class_name = "SessionDO"
+
+[[durable_objects.bindings]]
+name = "WORKSPACE"
+class_name = "WorkspaceDO"
+
+# `exports` (not `migrations`) declares the SQLite-backed DO classes.
+[exports.SessionDO]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.WorkspaceDO]
+type = "durable-object"
+storage = "sqlite"
+
+[[r2_buckets]]
+binding = "BLOBS"
+bucket_name = "dsh-cloudflare-blobs"
+
+[[kv_namespaces]]
+binding = "CREDENTIALS"
+id = "6ef568ac1b394a06b40536c20b35b901"
+
+[vars]
+BASE_DOMAIN = "dsh.example"
+OWNER_EMAIL = ""
+WORKSPACE_HANDLE = ""
+# Cloudflare Access (production): team domain + application AUD.
+ACCESS_TEAM = ""
+ACCESS_AUD = ""
+
+# Secrets (wrangler secret put):
+#   S2_SERVICE_SECRET  - HMAC key for per-container provider tokens

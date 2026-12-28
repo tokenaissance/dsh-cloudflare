@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1080" viewBox="0 0 1500 1080" role="img" aria-labelledby="diagram-title diagram-desc">
+  <title id="diagram-title">DSH on Cloudflare: current runtime architecture</title>
+  <desc id="diagram-desc">A browser reaches DSH through Access, a Worker, and WorkspaceDO. DSH uses an intercepted internal API for session and snapshot storage, and can access the public internet.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="strokeWidth"><path d="M0 0L9 4.5L0 9Z" fill="#55677e"/></marker>
+    <marker id="blue-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="strokeWidth"><path d="M0 0L9 4.5L0 9Z" fill="#356ca1"/></marker>
+    <style>
+      .title{font:700 30px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#182b42}
+      .subtitle{font:15px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#52667f}
+      .zone{font:700 15px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;letter-spacing:1px;fill:#60738b}
+      .name{font:700 17px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#20344c}
+      .detail{font:14px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#4d627b}
+      .caption{font:13px -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;fill:#4d627b}
+      .edge{fill:none;stroke:#55677e;stroke-width:2;marker-end:url(#arrow)}
+      .public{fill:none;stroke:#356ca1;stroke-width:2.5;marker-end:url(#blue-arrow)}
+      .internal{fill:none;stroke:#55677e;stroke-width:2;stroke-dasharray:6 5;marker-end:url(#arrow)}
+      .neutral{fill:#fff;stroke:#b8c6d6;stroke-width:1.5}
+      .tested{fill:#e9f6ec;stroke:#82bd91;stroke-width:1.5}
+      .pending{fill:#fff6e1;stroke:#d7b05d;stroke-width:1.5}
+      .external{fill:#e8f2ff;stroke:#85abd1;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="1500" height="1080" rx="18" fill="#ffffff"/>
+  <text x="45" y="50" class="title">DSH on Cloudflare</text>
+  <text x="45" y="78" class="subtitle">Current runtime · single user · DSH 0.4.0-rc.1</text>
+
+  <rect x="190" y="105" width="1170" height="755" rx="20" fill="#f8fafc" stroke="#d8e1eb" stroke-width="1.5"/>
+  <text x="215" y="132" class="zone">CLOUDFLARE</text>
+  <rect x="820" y="145" width="510" height="300" rx="18" fill="#f1f6fc" stroke="#c3d3e4" stroke-width="1.5"/>
+  <text x="845" y="173" class="zone">DSH CONTAINER</text>
+
+  <path class="edge" d="M170 231H215"/>
+  <path class="edge" d="M365 231H400"/>
+  <path class="edge" d="M550 231H585"/>
+  <path class="edge" d="M760 231H845"/>
+  <path class="edge" d="M1015 231H1070"/>
+  <path class="edge" d="M930 269V315"/>
+  <path class="edge" d="M930 387V490"/>
+  <path class="edge" d="M1155 387V490"/>
+  <path class="internal" d="M675 269V540H830"/>
+  <path class="edge" d="M920 582V610H800V655"/>
+  <path class="edge" d="M1035 582V655"/>
+  <path class="edge" d="M1165 582V610H1230V655"/>
+  <path class="edge" d="M800 727V768"/>
+  <path class="public" d="M1330 410H1410V950H1290"/>
+
+  <rect x="30" y="195" width="140" height="72" rx="12" class="neutral"/>
+  <text x="100" y="225" text-anchor="middle" class="name">Browser</text>
+  <text x="100" y="247" text-anchor="middle" class="detail">Single user</text>
+
+  <rect x="215" y="195" width="150" height="72" rx="12" class="pending"/>
+  <text x="290" y="225" text-anchor="middle" class="name">Access</text>
+  <text x="290" y="247" text-anchor="middle" class="detail">User identity</text>
+
+  <rect x="400" y="195" width="150" height="72" rx="12" class="neutral"/>
+  <text x="475" y="225" text-anchor="middle" class="name">Entry Worker</text>
+  <text x="475" y="247" text-anchor="middle" class="detail">Identity + routing</text>
+
+  <rect x="585" y="195" width="175" height="72" rx="12" class="pending"/>
+  <text x="672" y="225" text-anchor="middle" class="name">WorkspaceDO</text>
+  <text x="672" y="247" text-anchor="middle" class="detail">Start + proxy</text>
+
+  <rect x="845" y="195" width="170" height="72" rx="12" class="neutral"/>
+  <text x="930" y="225" text-anchor="middle" class="name">DSH Web</text>
+  <text x="930" y="247" text-anchor="middle" class="detail">Agent + API</text>
+  <rect x="1070" y="195" width="170" height="72" rx="12" class="neutral"/>
+  <text x="1155" y="225" text-anchor="middle" class="name">DSH tools</text>
+  <text x="1155" y="247" text-anchor="middle" class="detail">HTTP, HTTPS, TCP</text>
+  <rect x="845" y="315" width="170" height="72" rx="12" class="tested"/>
+  <text x="930" y="344" text-anchor="middle" class="name">Session provider</text>
+  <text x="930" y="366" text-anchor="middle" class="detail">Read + write events</text>
+  <rect x="1070" y="315" width="170" height="72" rx="12" class="pending"/>
+  <text x="1155" y="344" text-anchor="middle" class="name">Snapshot scripts</text>
+  <text x="1155" y="366" text-anchor="middle" class="detail">Workspace files</text>
+
+  <text x="945" y="470" class="caption">http://dsh.internal</text>
+  <text x="682" y="521" class="caption">Intercept</text>
+  <rect x="830" y="490" width="450" height="92" rx="14" class="pending"/>
+  <text x="1055" y="529" text-anchor="middle" class="name">InternalAPI</text>
+  <text x="1055" y="553" text-anchor="middle" class="detail">Validates the container service token</text>
+
+  <rect x="710" y="655" width="180" height="72" rx="12" class="tested"/>
+  <text x="800" y="684" text-anchor="middle" class="name">SessionDO</text>
+  <text x="800" y="706" text-anchor="middle" class="detail">Events + leases</text>
+  <rect x="945" y="655" width="180" height="72" rx="12" class="pending"/>
+  <text x="1035" y="684" text-anchor="middle" class="name">R2</text>
+  <text x="1035" y="706" text-anchor="middle" class="detail">Workspace snapshot</text>
+  <rect x="1140" y="655" width="180" height="72" rx="12" class="pending"/>
+  <text x="1230" y="684" text-anchor="middle" class="name">KV</text>
+  <text x="1230" y="706" text-anchor="middle" class="detail">Credentials API</text>
+  <rect x="710" y="768" width="180" height="65" rx="12" class="tested"/>
+  <text x="800" y="797" text-anchor="middle" class="name">SQLite</text>
+  <text x="800" y="818" text-anchor="middle" class="detail">Session events</text>
+
+  <rect x="900" y="906" width="390" height="88" rx="14" class="external"/>
+  <text x="1095" y="940" text-anchor="middle" class="name">Public internet</text>
+  <text x="1095" y="964" text-anchor="middle" class="detail">DeepSeek API · GitHub · npm · other services</text>
+  <text x="70" y="925" class="name">Validation</text>
+  <rect x="70" y="943" width="16" height="16" rx="4" class="tested"/>
+  <text x="95" y="957" class="caption">Session capability tested locally</text>
+  <rect x="70" y="971" width="16" height="16" rx="4" class="pending"/>
+  <text x="95" y="985" class="caption">Cloudflare path or persistence work still needs validation</text>
+  <rect x="70" y="999" width="16" height="16" rx="4" class="external"/>
+  <text x="95" y="1013" class="caption">Public egress tested locally</text>
+  <text x="45" y="1050" class="caption">Local tests do not establish production readiness. External model calls require credentials.</text>
+</svg>
