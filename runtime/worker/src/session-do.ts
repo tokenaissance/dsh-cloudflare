@@ -37,6 +37,13 @@ const MAX_INSERT_SQL_BYTES = 90_000
 const R2_READ_CONCURRENCY = 4
 const CURRENT_FORMAT_VERSION = 4
 const SESSION_ID_RE = /^[A-Za-z0-9._:-]{1,256}$/
+const UNIT_TABLE_RE = /^[a-zA-Z0-9_-]{1,128}$/
+const CRED_REF_RE = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
+const CRED_SEG_RE = /^[a-z0-9][a-z0-9-]{0,127}$/
+const MAX_CRED_BYTES = 64 * 1024
+const DELETE_BATCH_MAX_KEYS = 90 // 90 + 2 params = 92 <= 100 SQLite bound params limit
+const EXPORT_PAGE_ROWS = 256
+const NO_STORE_HEADERS = { 'cache-control': 'no-store', pragma: 'no-cache' } as const
 const DIGITS_RE = /^\d+$/
 
 const encoder = new TextEncoder()
@@ -545,10 +552,19 @@ export class SessionDO extends DurableObject<Env> {
   private async route(request: Request, metrics: Metrics, exposeMetrics: Metrics | undefined): Promise<Response> {
     const url = new URL(request.url)
     const rawParts = url.pathname.split('/').filter(Boolean)
-    if (rawParts[0] !== 'v1' || rawParts[1] !== 'sessions') {
+    if (rawParts[0] !== 'v1') {
       return json({ error: 'not-found' }, 404, exposeMetrics)
     }
-    return this.routeSessions(request, url, rawParts, metrics, exposeMetrics)
+    if (rawParts[1] === 'sessions') {
+      return this.routeSessions(request, url, rawParts, metrics, exposeMetrics)
+    }
+    if (rawParts[1] === 'storage') {
+      return this.routeStorage(request, url, rawParts, metrics, exposeMetrics)
+    }
+    if (rawParts[1] === 'credentials') {
+      return this.routeCredentials(request, url, rawParts, metrics, exposeMetrics)
+    }
+    return json({ error: 'not-found' }, 404, exposeMetrics)
   }
 
   private async routeSessions(
@@ -590,6 +606,35 @@ export class SessionDO extends DurableObject<Env> {
       return rawJson(`{"sessions":[${items.join(',')}],"nextCursor":${hasMore && lastId ? JSON.stringify(lastId) : 'null'},"hasMore":${hasMore}}`, 200, exposeMetrics)
     }
 
+    // GET /v1/sessions/search?q=...&cwd=...&limit=... (zero container wakeup!)
+    if (rawParts.length === 3 && rawParts[2] === 'search') {
+      if (request.method !== 'GET') return json({ error: 'method-not-allowed' }, 405, exposeMetrics, { allow: 'GET' })
+      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
+      const cwd = url.searchParams.get('cwd')
+      const limitRaw = url.searchParams.get('limit')
+      const limit = limitRaw && DIGITS_RE.test(limitRaw) ? Math.min(200, Math.max(1, Number(limitRaw))) : 50
+      const rows = (cwd
+        ? this.exec(metrics, 'SELECT * FROM sessions WHERE cwd = ? ORDER BY updated_at DESC LIMIT ?', cwd, limit * 4)
+        : this.exec(metrics, 'SELECT * FROM sessions ORDER BY updated_at DESC LIMIT ?', limit * 4)
+      ).toArray() as unknown as SessionRow[]
+      const matched: string[] = []
+      for (const row of rows) {
+        if (matched.length >= limit) break
+        if (!q || (row.title && row.title.toLowerCase().includes(q)) || row.id.toLowerCase().includes(q)) {
+          matched.push(formatSnapshotRaw(row))
+          continue
+        }
+        // Fallback: bounded scan on inline event bodies using lower()
+        const hit = this.exec(
+          metrics,
+          "SELECT 1 FROM events WHERE session_id = ? AND body_kind = 'inline' AND INSTR(LOWER(body), ?) > 0 LIMIT 1",
+          row.id, q,
+        ).toArray().length > 0
+        if (hit) matched.push(formatSnapshotRaw(row))
+      }
+      return rawJson(`{"sessions":[${matched.join(',')}]}`, 200, exposeMetrics)
+    }
+
     if (rawParts.length > 6) throw new ClientError('invalid-path', 400)
     const id = safeDecodeSegment(rawParts[2]!)
     if (!isValidSessionId(id)) throw new ClientError('invalid-path', 400)
@@ -603,50 +648,337 @@ export class SessionDO extends DurableObject<Env> {
       return rawJson(formatSnapshotRaw(found), 200, exposeMetrics)
     }
 
-    // PUT /v1/sessions/:id (atomic create + optional write lease)
+    // DELETE /v1/sessions/:id?owner=...&epoch=... (requires active mode='delete' reservation; preserves forked children's blobs)
+    if (!tail && request.method === 'DELETE') {
+      const owner = url.searchParams.get('owner')
+      const epochRaw = url.searchParams.get('epoch')
+      const epoch = epochRaw !== null && DIGITS_RE.test(epochRaw) ? Number(epochRaw) : NaN
+      if (!isValidOwner(owner) || !Number.isSafeInteger(epoch) || epoch <= 0) {
+        throw new ClientError('invalid-lease', 400)
+      }
+      const outcome = this.ctx.storage.transactionSync(() => {
+        const found = this.getSession(id, metrics)
+        if (!found) return { status: 404 as const, orphans: [] as string[] }
+        const current = this.getWriter(id, metrics)
+        const now = this.monotonicNow(current?.updated_at)
+        if (!current || current.mode !== 'delete' || current.owner !== owner || current.epoch !== epoch || current.updated_at + LEASE_MS <= now) {
+          return { status: 409 as const, orphans: [] as string[] }
+        }
+        // Decrement refcounts for any R2-spilled events owned by this session
+        const refRows = this.exec(
+          metrics,
+          "SELECT blob_key, COUNT(*) AS cnt FROM events WHERE session_id = ? AND body_kind = 'r2' AND blob_key IS NOT NULL GROUP BY blob_key",
+          id,
+        ).toArray() as Array<{ blob_key: string; cnt: number }>
+        const orphans: string[] = []
+        for (const r of refRows) {
+          this.exec(metrics, 'UPDATE blob_refs SET refs = refs - ? WHERE blob_key = ?', r.cnt, r.blob_key)
+          const left = this.exec(metrics, 'SELECT refs FROM blob_refs WHERE blob_key = ?', r.blob_key).toArray()[0] as { refs: number } | undefined
+          if (!left || left.refs <= 0) {
+            this.exec(metrics, 'DELETE FROM blob_refs WHERE blob_key = ?', r.blob_key)
+            orphans.push(r.blob_key)
+          }
+        }
+        // Delete child rows explicitly so cascade holds even if foreign_keys pragma is disabled in runtime
+        this.exec(metrics, 'DELETE FROM append_receipts WHERE session_id = ?', id)
+        this.exec(metrics, 'DELETE FROM events WHERE session_id = ?', id)
+        this.exec(metrics, 'DELETE FROM writers WHERE session_id = ?', id)
+        this.exec(metrics, 'DELETE FROM sessions WHERE id = ?', id)
+        return { status: 204 as const, orphans }
+      })
+      if (outcome.status === 404) return json({ error: 'not-found' }, 404, exposeMetrics)
+      if (outcome.status === 409) return json({ error: 'stale-lease' }, 409, exposeMetrics)
+      if (outcome.orphans.length > 0 && this.env.BLOBS) {
+        await mapWithConcurrency(outcome.orphans, R2_READ_CONCURRENCY, async (key) => {
+          await this.env.BLOBS.delete(key).catch(() => {})
+        })
+      }
+      return new Response(null, { status: 204, headers: exposeMetrics ? metricsHeaders(exposeMetrics) : undefined })
+    }
+
+    // PUT /v1/sessions/:id (atomic create + optional write lease + optional server-side fork)
     if (!tail && request.method === 'PUT') {
       const body = await readJsonBody<{
         header?: { id?: unknown; version?: unknown; isSeeded?: unknown; cwd?: unknown; parentSession?: unknown; createdAt?: unknown }
         formatVersion?: unknown
         inheritedEventCount?: unknown
         owner?: unknown
-      }>(request, MAX_HEADER_BYTES * 2, metrics)
+        parentSource?: {
+          sessionId?: unknown
+          endSeq?: unknown
+          continuation?: unknown
+        }
+      }>(request, MAX_BATCH_BYTES, metrics)
       if (!body.header || typeof body.header !== 'object') throw new ClientError('unsupported-header', 400)
       if (body.header.id !== id) throw new ClientError('unsupported-header', 400)
       if (typeof body.formatVersion !== 'number' || !Number.isSafeInteger(body.formatVersion) || body.formatVersion !== CURRENT_FORMAT_VERSION) {
         throw new ClientError('unsupported-header', 400)
       }
       if (body.header.version !== body.formatVersion) throw new ClientError('unsupported-header', 400)
-      const inherited = body.inheritedEventCount ?? 0
-      if (typeof inherited !== 'number' || !Number.isSafeInteger(inherited) || inherited !== 0 || body.header.isSeeded) {
-        throw new ClientError('unsupported-header', 400)
-      }
       if (body.owner !== undefined && !isValidOwner(body.owner)) throw new ClientError('invalid-owner', 400)
       const headerJson = JSON.stringify(body.header)
       if (encoder.encode(headerJson).byteLength > MAX_HEADER_BYTES) throw new ClientError('header-too-large', 413)
+      const inherited = body.inheritedEventCount ?? 0
+      if (typeof inherited !== 'number' || !Number.isSafeInteger(inherited) || inherited < 0) {
+        throw new ClientError('unsupported-header', 400)
+      }
+
+      const isSeeded = Boolean(body.header.isSeeded)
+      const parentSource = body.parentSource
+      if (!parentSource) {
+        if (inherited !== 0 || isSeeded) throw new ClientError('unsupported-header', 400)
+      } else {
+        if (typeof parentSource.sessionId !== 'string' || !isValidSessionId(parentSource.sessionId)) {
+          throw new ClientError('invalid-fork-source', 400)
+        }
+        if (typeof parentSource.endSeq !== 'number' || !Number.isSafeInteger(parentSource.endSeq) || parentSource.endSeq < 0) {
+          throw new ClientError('invalid-fork-source', 400)
+        }
+        if (isSeeded && inherited !== parentSource.endSeq) {
+          throw new ClientError('fork-inherited-count-mismatch', 400)
+        }
+        if (!isSeeded && inherited !== 0) {
+          throw new ClientError('unsupported-header', 400)
+        }
+        if (!Array.isArray(parentSource.continuation) || parentSource.continuation.length > MAX_EVENTS) {
+          throw new ClientError('invalid-fork-source', 400)
+        }
+      }
+
+      // Prepare continuation events (with R2 spill if oversized) before entering transactionSync
+      const contPrepared: Array<{ seq: number; type: string; body: string | null; bodyKind: 'inline' | 'r2'; bodyBytes: number; blobKey: string | null }> = []
+      let contBytes = 0
+      let contTitle: string | null = null
+      let contTitleSeq: number | null = null
+      if (parentSource) {
+        const contEvents = parentSource.continuation as Array<Record<string, unknown>>
+        const endSeq = parentSource.endSeq as number
+        const contSpills: Array<{ key: string; payload: string }> = []
+        for (let i = 0; i < contEvents.length; i++) {
+          const ev = contEvents[i]
+          if (!ev || typeof ev !== 'object' || typeof ev.type !== 'string' || ev.type.length === 0 || ev.type.length > 128 || ev.seq !== endSeq + i) {
+            throw new ClientError('invalid-fork-source', 400)
+          }
+          const s = JSON.stringify(ev)
+          const b = encoder.encode(s).byteLength
+          contBytes += b
+          const t = extractTitle(ev)
+          if (t !== null) { contTitle = t; contTitleSeq = endSeq + i }
+          if (b > R2_SPILL_THRESHOLD_BYTES && this.env.BLOBS) {
+            const key = `ev/${userScope}/${await sha256Hex(s)}`
+            contSpills.push({ key, payload: s })
+            contPrepared.push({ seq: endSeq + i, type: ev.type, body: null, bodyKind: 'r2', bodyBytes: b, blobKey: key })
+          } else {
+            if (!this.env.BLOBS && b > MAX_INLINE_EVENT_BYTES) throw new ClientError('event-too-large', 413)
+            contPrepared.push({ seq: endSeq + i, type: ev.type, body: s, bodyKind: 'inline', bodyBytes: b, blobKey: null })
+          }
+        }
+        if (contSpills.length > 0) {
+          await mapWithConcurrency(contSpills, R2_READ_CONCURRENCY, async (target) => {
+            await this.env.BLOBS.put(target.key, encoder.encode(target.payload), {
+              httpMetadata: { contentType: 'application/json' },
+              onlyIf: { etagDoesNotMatch: '*' },
+            })
+          })
+        }
+      }
+
       const cwd = typeof body.header.cwd === 'string' ? body.header.cwd : null
-      const parentSession = typeof body.header.parentSession === 'string' ? body.header.parentSession : null
+      const parentSession = parentSource
+        ? (parentSource.sessionId as string)
+        : (typeof body.header.parentSession === 'string' ? body.header.parentSession : null)
+      const forkDigest = parentSource ? await sha256Hex(`fork:${parentSource.sessionId}:${parentSource.endSeq}:${contPrepared.length}:${contBytes}`) : ''
+
       return this.ctx.storage.transactionSync(() => {
         if (this.getSession(id, metrics)) return json({ error: 'already-exists' }, 409, exposeMetrics)
+        let totalSeq = 0
+        let totalBytes = 0
+        let title: string | null = contTitle
+        let titleSeq: number | null = contTitleSeq
+        if (parentSource) {
+          const parentId = parentSource.sessionId as string
+          const endSeq = parentSource.endSeq as number
+          const parent = this.getSession(parentId, metrics)
+          if (!parent) return json({ error: 'parent-not-found' }, 404, exposeMetrics)
+          if (parent.next_seq < endSeq) return json({ error: 'fork-prefix-not-persisted', nextSeq: parent.next_seq }, 409, exposeMetrics)
+          const parentSizeRow = this.exec(
+            metrics,
+            'SELECT COALESCE(SUM(body_bytes), 0) AS sz FROM events WHERE session_id = ? AND seq < ?',
+            parentId, endSeq,
+          ).toArray()[0] as { sz: number } | undefined
+          totalBytes = (parentSizeRow?.sz ?? 0) + contBytes
+          totalSeq = endSeq + contPrepared.length
+          if (title === null && parent.title !== null && (parent.title_seq === null || parent.title_seq < endSeq)) {
+            title = parent.title
+            titleSeq = parent.title_seq
+          }
+        }
         const now = this.monotonicNow()
         const incarnation = crypto.randomUUID()
         const epoch = body.owner !== undefined ? 1 : 0
         this.exec(
           metrics,
-          `INSERT INTO sessions (id, header, format_version, incarnation, next_seq, revision, last_epoch, inherited_count, size_bytes, chain_digest, cwd, parent_session, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 0, 0, ?, 0, 0, '', ?, ?, ?, ?)`,
-          id, headerJson, body.formatVersion as number, incarnation, epoch, cwd, parentSession, now, now,
+          `INSERT INTO sessions (id, header, format_version, incarnation, next_seq, revision, last_epoch, inherited_count, size_bytes, chain_digest, title, title_seq, cwd, parent_session, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id, headerJson, body.formatVersion as number, incarnation, totalSeq, epoch, inherited, totalBytes, forkDigest, title, titleSeq, cwd, parentSession, now, now,
         )
+        if (parentSource && (parentSource.endSeq as number) > 0) {
+          const parentId = parentSource.sessionId as string
+          const endSeq = parentSource.endSeq as number
+          // Server-side atomic prefix copy: zero wire transfer of parent history!
+          this.exec(
+            metrics,
+            `INSERT INTO events (session_id, seq, type, body, body_kind, body_bytes, blob_key)
+             SELECT ?, seq, type, body, body_kind, body_bytes, blob_key FROM events WHERE session_id = ? AND seq < ? ORDER BY seq`,
+            id, parentId, endSeq,
+          )
+          // Bump refcounts for any R2-spilled events inherited from parent so parent deletion stays safe
+          const refRows = this.exec(
+            metrics,
+            "SELECT blob_key, COUNT(*) AS cnt FROM events WHERE session_id = ? AND body_kind = 'r2' AND blob_key IS NOT NULL GROUP BY blob_key",
+            id,
+          ).toArray() as Array<{ blob_key: string; cnt: number }>
+          for (const r of refRows) {
+            this.exec(metrics, 'INSERT INTO blob_refs (blob_key, refs) VALUES (?, ?) ON CONFLICT(blob_key) DO UPDATE SET refs = refs + excluded.refs', r.blob_key, r.cnt)
+          }
+        }
+        if (contPrepared.length > 0) {
+          this.insertEventsBatched(id, contPrepared, metrics)
+        }
         if (body.owner !== undefined) {
           this.exec(metrics, "INSERT INTO writers (session_id, owner, epoch, mode, updated_at) VALUES (?, ?, 1, 'write', ?)", id, body.owner, now)
         }
         const created = this.getSession(id, metrics)!
         return rawJson(
-          `{"id":${JSON.stringify(id)},"session":${formatSnapshotRaw(created)},"nextSeq":0${body.owner !== undefined ? ',"epoch":1' : ''}}`,
+          `{"id":${JSON.stringify(id)},"session":${formatSnapshotRaw(created)},"nextSeq":${totalSeq}${body.owner !== undefined ? ',"epoch":1' : ''}}`,
           200,
           exposeMetrics,
         )
       })
+    }
+
+    // POST /v1/sessions/:id/deletion-reservation
+    if (tail === 'deletion-reservation' && request.method === 'POST') {
+      const body = await readJsonBody<{ owner?: unknown }>(request, 4096, metrics)
+      if (!isValidOwner(body.owner)) throw new ClientError('invalid-owner', 400)
+      return this.ctx.storage.transactionSync(() => {
+        const found = this.getSession(id, metrics)
+        if (!found) return json({ error: 'not-found' }, 404, exposeMetrics)
+        const previous = this.getWriter(id, metrics)
+        const now = this.monotonicNow(previous?.updated_at)
+        const active = previous !== undefined && previous.updated_at + LEASE_MS > now
+        if (active && !(previous!.mode === 'delete' && previous!.owner === body.owner)) {
+          return json({ error: 'session-owned' }, 409, exposeMetrics)
+        }
+        const epoch = Math.max(found.last_epoch, previous?.epoch ?? 0) + 1
+        this.exec(
+          metrics,
+          `INSERT INTO writers (session_id, owner, epoch, mode, updated_at) VALUES (?, ?, ?, 'delete', ?)
+           ON CONFLICT(session_id) DO UPDATE SET owner = excluded.owner, epoch = excluded.epoch, mode = 'delete', updated_at = excluded.updated_at`,
+          id, body.owner, epoch, now,
+        )
+        this.exec(metrics, 'UPDATE sessions SET last_epoch = ? WHERE id = ?', epoch, id)
+        return json({ epoch, expiresAt: now + LEASE_MS }, 200, exposeMetrics)
+      })
+    }
+
+    // DELETE /v1/sessions/:id/deletion-reservation?owner=...&epoch=...
+    if (tail === 'deletion-reservation' && request.method === 'DELETE') {
+      const owner = url.searchParams.get('owner')
+      const epochRaw = url.searchParams.get('epoch')
+      const epoch = epochRaw !== null && DIGITS_RE.test(epochRaw) ? Number(epochRaw) : NaN
+      if (!isValidOwner(owner) || !Number.isSafeInteger(epoch) || epoch <= 0) {
+        throw new ClientError('invalid-lease', 400)
+      }
+      return this.ctx.storage.transactionSync(() => {
+        const current = this.getWriter(id, metrics)
+        if (!current || current.mode !== 'delete' || current.owner !== owner || current.epoch !== epoch) {
+          return json({ error: 'stale-lease' }, 409, exposeMetrics)
+        }
+        this.exec(metrics, 'DELETE FROM writers WHERE session_id = ?', id)
+        return new Response(null, { status: 204, headers: exposeMetrics ? metricsHeaders(exposeMetrics) : undefined })
+      })
+    }
+
+    // GET /v1/sessions/:id/export.jsonl (streaming raw JSONL, zero JSON.parse, O(1) DO memory)
+    if (tail === 'export.jsonl' && request.method === 'GET') {
+      const found = this.getSession(id, metrics)
+      if (!found) return json({ error: 'not-found' }, 404, exposeMetrics)
+      const self = this
+      let cursorSeq = 0
+      let headerEmitted = false
+      const stream = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (!headerEmitted) {
+            headerEmitted = true
+            controller.enqueue(encoder.encode(`${found.header}\n`))
+            return
+          }
+          const rows = self.sql.exec(
+            'SELECT seq, body, body_kind, body_bytes, blob_key FROM events WHERE session_id = ? AND seq >= ? ORDER BY seq LIMIT ?',
+            id, cursorSeq, EXPORT_PAGE_ROWS,
+          ).toArray() as unknown as EventRow[]
+          if (rows.length === 0) {
+            controller.close()
+            return
+          }
+          const r2Rows = rows.map((r, i) => ({ r, i })).filter((x) => x.r.body_kind === 'r2')
+          if (r2Rows.length > 0) {
+            await mapWithConcurrency(r2Rows, R2_READ_CONCURRENCY, async ({ r }) => {
+              if (!r.blob_key || !self.env.BLOBS) throw new Error('missing R2 binding for spilled event')
+              const obj = await self.env.BLOBS.get(r.blob_key)
+              if (!obj) throw new Error(`missing spilled event blob ${r.blob_key}`)
+              r.body = await obj.text()
+            })
+          }
+          let chunk = ''
+          for (const r of rows) {
+            chunk += `${r.body}\n`
+            cursorSeq = r.seq + 1
+          }
+          controller.enqueue(encoder.encode(chunk))
+        },
+      })
+      const headers = new Headers({
+        'content-type': 'application/x-ndjson; charset=utf-8',
+        'content-disposition': `attachment; filename="${id}.v${found.format_version}.jsonl"`,
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'no-store',
+      })
+      if (exposeMetrics) applyMetricsHeaders(headers, metrics)
+      return new Response(stream, { status: 200, headers })
+    }
+
+    // POST /v1/sessions/:id/verify (strict check proving derived metadata matches authoritative events)
+    if (tail === 'verify' && request.method === 'POST') {
+      const found = this.getSession(id, metrics)
+      if (!found) return json({ error: 'not-found' }, 404, exposeMetrics)
+      const discrepancies: string[] = []
+      const stats = this.exec(
+        metrics,
+        'SELECT COUNT(*) AS cnt, COALESCE(MIN(seq), 0) AS min_seq, COALESCE(MAX(seq), -1) AS max_seq, COALESCE(SUM(body_bytes), 0) AS sz FROM events WHERE session_id = ?',
+        id,
+      ).toArray()[0] as { cnt: number; min_seq: number; max_seq: number; sz: number }
+      if (stats.cnt !== found.next_seq) discrepancies.push(`next_seq mismatch: stored=${found.next_seq} actual=${stats.cnt}`)
+      if (stats.cnt > 0 && (stats.min_seq !== 0 || stats.max_seq !== stats.cnt - 1)) {
+        discrepancies.push(`seq gap: min=${stats.min_seq} max=${stats.max_seq} cnt=${stats.cnt}`)
+      }
+      if (stats.sz !== found.size_bytes) discrepancies.push(`size_bytes mismatch: stored=${found.size_bytes} actual=${stats.sz}`)
+      const lastTitleRow = this.exec(
+        metrics,
+        "SELECT seq, body FROM events WHERE session_id = ? AND type = 'session/title' AND body_kind = 'inline' ORDER BY seq DESC LIMIT 1",
+        id,
+      ).toArray()[0] as { seq: number; body: string } | undefined
+      if (lastTitleRow) {
+        const parsed = parseJsonStrict<{ data?: { title?: unknown } }>(lastTitleRow.body, metrics)
+        const expectedTitle = typeof parsed.data?.title === 'string' ? parsed.data.title : null
+        if (expectedTitle !== found.title || lastTitleRow.seq !== found.title_seq) {
+          discrepancies.push(`title mismatch: stored=${JSON.stringify(found.title)}@${found.title_seq} actual=${JSON.stringify(expectedTitle)}@${lastTitleRow.seq}`)
+        }
+      } else if (found.title !== null) {
+        discrepancies.push(`title mismatch: stored=${JSON.stringify(found.title)} actual=null`)
+      }
+      return json({ ok: discrepancies.length === 0, stale: discrepancies.length, discrepancies }, 200, exposeMetrics)
     }
 
     // PUT /v1/sessions/:id/lease (reads session once, returns { epoch, nextSeq, session })
@@ -941,6 +1273,249 @@ export class SessionDO extends DurableObject<Env> {
     }
 
     return json({ error: 'not-found' }, 404, exposeMetrics)
+  }
+
+  private async routeStorage(
+    request: Request,
+    url: URL,
+    rawParts: string[],
+    metrics: Metrics,
+    exposeMetrics: Metrics | undefined,
+  ): Promise<Response> {
+    if (rawParts.length < 3) throw new ClientError('invalid-path', 400)
+    const unit = safeDecodeSegment(rawParts[2]!)
+    if (!UNIT_TABLE_RE.test(unit)) throw new ClientError('invalid-unit', 400)
+
+    // GET /v1/storage/:unit (loadAll — single query + raw JSON assembly)
+    if (rawParts.length === 3 && request.method === 'GET') {
+      const expectedVersionRaw = url.searchParams.get('version')
+      const compatRaw = url.searchParams.get('compatible')
+      const unitRow = this.exec(metrics, 'SELECT version, global_json FROM kv_units WHERE unit = ?', unit).toArray()[0] as { version: number; global_json: string | null } | undefined
+      if (unitRow && expectedVersionRaw && DIGITS_RE.test(expectedVersionRaw)) {
+        const expectedVersion = Number(expectedVersionRaw)
+        const allowed = new Set<number>([expectedVersion])
+        if (compatRaw) {
+          for (const v of compatRaw.split(',')) {
+            if (DIGITS_RE.test(v.trim())) allowed.add(Number(v.trim()))
+          }
+        }
+        if (!allowed.has(unitRow.version)) {
+          return json({ error: 'version-mismatch', storedVersion: unitRow.version }, 409, exposeMetrics)
+        }
+      }
+      const tables = new Map<string, string[]>()
+      const cursor = this.exec(metrics, 'SELECT table_name, key, value_json FROM kv_records WHERE unit = ? ORDER BY table_name, key', unit)
+      for (const raw of cursor) {
+        const row = raw as { table_name: string; key: string; value_json: string }
+        let list = tables.get(row.table_name)
+        if (!list) { list = []; tables.set(row.table_name, list) }
+        list.push(`${JSON.stringify(row.key)}:${row.value_json}`)
+      }
+      const tableEntries = [...tables.entries()].map(([name, pairs]) => `${JSON.stringify(name)}:{${pairs.join(',')}}`)
+      const globalRaw = unitRow?.global_json ?? 'null'
+      const versionVal = unitRow ? String(unitRow.version) : 'null'
+      return rawJson(`{"version":${versionVal},"global":${globalRaw},"tables":{${tableEntries.join(',')}}}`, 200, exposeMetrics)
+    }
+
+    // PUT /v1/storage/:unit/global
+    if (rawParts.length === 4 && rawParts[3] === 'global' && request.method === 'PUT') {
+      const body = await readJsonBody<{ version?: unknown; value?: unknown }>(request, MAX_BATCH_BYTES, metrics)
+      if (typeof body.version !== 'number' || !Number.isSafeInteger(body.version) || body.version < 0) {
+        throw new ClientError('invalid-version', 400)
+      }
+      const valueJson = JSON.stringify(body.value === undefined ? null : body.value)
+      const now = this.monotonicNow()
+      this.exec(
+        metrics,
+        `INSERT INTO kv_units (unit, version, global_json, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(unit) DO UPDATE SET version = excluded.version, global_json = excluded.global_json, updated_at = excluded.updated_at`,
+        unit, body.version, valueJson, now,
+      )
+      return new Response(null, { status: 204, headers: exposeMetrics ? metricsHeaders(exposeMetrics) : undefined })
+    }
+
+    // POST /v1/storage/:unit/records/:table/delete-batch
+    if (rawParts.length === 6 && rawParts[3] === 'records' && rawParts[5] === 'delete-batch' && request.method === 'POST') {
+      const table = safeDecodeSegment(rawParts[4]!)
+      if (!UNIT_TABLE_RE.test(table)) throw new ClientError('invalid-table', 400)
+      const body = await readJsonBody<{ keys?: unknown; version?: unknown }>(request, MAX_BATCH_BYTES, metrics)
+      if (!Array.isArray(body.keys) || !body.keys.every((k) => typeof k === 'string')) {
+        throw new ClientError('invalid-keys', 400)
+      }
+      const version = typeof body.version === 'number' && Number.isSafeInteger(body.version) && body.version >= 0 ? body.version : null
+      const uniqueKeys = [...new Set(body.keys as string[])]
+      if (uniqueKeys.length === 0) return new Response(null, { status: 204, headers: exposeMetrics ? metricsHeaders(exposeMetrics) : undefined })
+      return this.ctx.storage.transactionSync(() => {
+        let deleted = 0
+        for (let i = 0; i < uniqueKeys.length; i += DELETE_BATCH_MAX_KEYS) {
+          const chunk = uniqueKeys.slice(i, i + DELETE_BATCH_MAX_KEYS)
+          const placeholders = chunk.map(() => '?').join(',')
+          const cur = this.exec(
+            metrics,
+            `DELETE FROM kv_records WHERE unit = ? AND table_name = ? AND key IN (${placeholders})`,
+            unit, table, ...chunk,
+          )
+          deleted += cur.rowsWritten ?? 0
+        }
+        if (deleted > 0 && version !== null) {
+          this.exec(
+            metrics,
+            `INSERT INTO kv_units (unit, version, global_json, updated_at) VALUES (?, ?, NULL, ?)
+             ON CONFLICT(unit) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at`,
+            unit, version, this.monotonicNow(),
+          )
+        }
+        return new Response(null, { status: 204, headers: exposeMetrics ? metricsHeaders(exposeMetrics) : undefined })
+      })
+    }
+
+    // PUT / DELETE /v1/storage/:unit/records/:table/:key
+    if (rawParts.length === 6 && rawParts[3] === 'records') {
+      const table = safeDecodeSegment(rawParts[4]!)
+      const key = safeDecodeSegment(rawParts[5]!)
+      if (!UNIT_TABLE_RE.test(table) || !key || key.length > 512) throw new ClientError('invalid-key', 400)
+      if (request.method === 'PUT') {
+        const body = await readJsonBody<{ version?: unknown; value?: unknown }>(request, MAX_BATCH_BYTES, metrics)
+        if (typeof body.version !== 'number' || !Number.isSafeInteger(body.version) || body.version < 0) {
+          throw new ClientError('invalid-version', 400)
+        }
+        if (body.value === undefined) throw new ClientError('invalid-value', 400)
+        const valueJson = JSON.stringify(body.value)
+        const now = this.monotonicNow()
+        this.ctx.storage.transactionSync(() => {
+          this.exec(
+            metrics,
+            `INSERT INTO kv_records (unit, table_name, key, value_json) VALUES (?, ?, ?, ?)
+             ON CONFLICT(unit, table_name, key) DO UPDATE SET value_json = excluded.value_json`,
+            unit, table, key, valueJson,
+          )
+          this.exec(
+            metrics,
+            `INSERT INTO kv_units (unit, version, global_json, updated_at) VALUES (?, ?, NULL, ?)
+             ON CONFLICT(unit) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at`,
+            unit, body.version as number, now,
+          )
+        })
+        return new Response(null, { status: 204, headers: exposeMetrics ? metricsHeaders(exposeMetrics) : undefined })
+      }
+      if (request.method === 'DELETE') {
+        const versionRaw = url.searchParams.get('version')
+        const version = versionRaw && DIGITS_RE.test(versionRaw) ? Number(versionRaw) : null
+        this.ctx.storage.transactionSync(() => {
+          const cur = this.exec(metrics, 'DELETE FROM kv_records WHERE unit = ? AND table_name = ? AND key = ?', unit, table, key)
+          if ((cur.rowsWritten ?? 0) > 0 && version !== null) {
+            this.exec(
+              metrics,
+              `INSERT INTO kv_units (unit, version, global_json, updated_at) VALUES (?, ?, NULL, ?)
+               ON CONFLICT(unit) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at`,
+              unit, version, this.monotonicNow(),
+            )
+          }
+        })
+        return new Response(null, { status: 204, headers: exposeMetrics ? metricsHeaders(exposeMetrics) : undefined })
+      }
+      return json({ error: 'method-not-allowed' }, 405, exposeMetrics, { allow: 'PUT, DELETE' })
+    }
+
+    return json({ error: 'not-found' }, 404, exposeMetrics)
+  }
+
+  private async routeCredentials(
+    request: Request,
+    url: URL,
+    rawParts: string[],
+    metrics: Metrics,
+    exposeMetrics: Metrics | undefined,
+  ): Promise<Response> {
+    // Records collection: GET /v1/credentials/records (addresses + kinds ONLY, never values)
+    if (rawParts.length === 3 && rawParts[2] === 'records') {
+      if (request.method !== 'GET') return json({ error: 'method-not-allowed' }, 405, exposeMetrics, { allow: 'GET', ...NO_STORE_HEADERS })
+      const rows = this.exec(metrics, 'SELECT key, kind FROM cred_records ORDER BY key').toArray() as Array<{ key: string; kind: string }>
+      return json({ records: rows }, 200, exposeMetrics, NO_STORE_HEADERS)
+    }
+
+    // Record item: GET/PUT/DELETE /v1/credentials/records/:scope/:id (optimistic CAS via version)
+    if (rawParts.length === 5 && rawParts[2] === 'records') {
+      const scope = safeDecodeSegment(rawParts[3]!)
+      const id = safeDecodeSegment(rawParts[4]!)
+      if (!CRED_SEG_RE.test(scope) || !CRED_SEG_RE.test(id)) throw new ClientError('invalid-key', 400)
+      const fullKey = `${scope}/${id}`
+      if (request.method === 'GET') {
+        const row = this.exec(metrics, 'SELECT key, kind, record_json, version FROM cred_records WHERE key = ?', fullKey).toArray()[0] as { key: string; kind: string; record_json: string; version: number } | undefined
+        if (!row) return json({ error: 'not-found' }, 404, exposeMetrics, NO_STORE_HEADERS)
+        return rawJson(`{"key":${JSON.stringify(row.key)},"kind":${JSON.stringify(row.kind)},"version":${row.version},"record":${row.record_json}}`, 200, exposeMetrics, NO_STORE_HEADERS)
+      }
+      if (request.method === 'PUT') {
+        const body = await readJsonBody<{ record?: { kind?: unknown }; expectedVersion?: unknown }>(request, MAX_CRED_BYTES, metrics)
+        if (!body.record || typeof body.record !== 'object' || (body.record.kind !== 'api-key' && body.record.kind !== 'grant')) {
+          throw new ClientError('invalid-record', 400)
+        }
+        if (body.expectedVersion !== undefined && (typeof body.expectedVersion !== 'number' || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0)) {
+          throw new ClientError('invalid-version', 400)
+        }
+        const recordJson = JSON.stringify(body.record)
+        const now = this.monotonicNow()
+        const kind = body.record.kind
+        return this.ctx.storage.transactionSync(() => {
+          const existing = this.exec(metrics, 'SELECT version FROM cred_records WHERE key = ?', fullKey).toArray()[0] as { version: number } | undefined
+          const curVersion = existing?.version ?? 0
+          if (body.expectedVersion !== undefined && body.expectedVersion !== curVersion) {
+            return json({ error: 'version-conflict', version: curVersion }, 409, exposeMetrics, NO_STORE_HEADERS)
+          }
+          const nextVersion = curVersion + 1
+          this.exec(
+            metrics,
+            `INSERT INTO cred_records (key, kind, record_json, version, updated_at) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(key) DO UPDATE SET kind = excluded.kind, record_json = excluded.record_json, version = excluded.version, updated_at = excluded.updated_at`,
+            fullKey, kind, recordJson, nextVersion, now,
+          )
+          return json({ key: fullKey, kind, version: nextVersion }, 200, exposeMetrics, NO_STORE_HEADERS)
+        })
+      }
+      if (request.method === 'DELETE') {
+        const expectedRaw = url.searchParams.get('expectedVersion')
+        const expectedVersion = expectedRaw !== null && DIGITS_RE.test(expectedRaw) ? Number(expectedRaw) : undefined
+        return this.ctx.storage.transactionSync(() => {
+          const existing = this.exec(metrics, 'SELECT version FROM cred_records WHERE key = ?', fullKey).toArray()[0] as { version: number } | undefined
+          const curVersion = existing?.version ?? 0
+          if (expectedVersion !== undefined && expectedVersion !== curVersion) {
+            return json({ error: 'version-conflict', version: curVersion }, 409, exposeMetrics, NO_STORE_HEADERS)
+          }
+          if (existing) this.exec(metrics, 'DELETE FROM cred_records WHERE key = ?', fullKey)
+          return new Response(null, { status: 204, headers: { ...NO_STORE_HEADERS, ...(exposeMetrics ? Object.fromEntries(metricsHeaders(exposeMetrics)) : {}) } })
+        })
+      }
+      return json({ error: 'method-not-allowed' }, 405, exposeMetrics, { allow: 'GET, PUT, DELETE', ...NO_STORE_HEADERS })
+    }
+
+    // Ref item: /v1/credentials/refs/:ref (or legacy /v1/credentials/:ref)
+    let ref: string | undefined
+    if (rawParts.length === 4 && rawParts[2] === 'refs') ref = safeDecodeSegment(rawParts[3]!)
+    else if (rawParts.length === 3) ref = safeDecodeSegment(rawParts[2]!)
+    if (!ref || !CRED_REF_RE.test(ref)) throw new ClientError('invalid-ref', 400)
+
+    if (request.method === 'GET') {
+      const row = this.exec(metrics, 'SELECT value FROM cred_refs WHERE ref = ?', ref).toArray()[0] as { value: string } | undefined
+      if (!row) return json({ error: 'not-found' }, 404, exposeMetrics, NO_STORE_HEADERS)
+      return json({ value: row.value }, 200, exposeMetrics, NO_STORE_HEADERS)
+    }
+    if (request.method === 'PUT') {
+      const body = await readJsonBody<{ value?: unknown }>(request, MAX_CRED_BYTES, metrics)
+      if (typeof body.value !== 'string' || body.value.length === 0) throw new ClientError('invalid-value', 400)
+      if (encoder.encode(body.value).byteLength > MAX_CRED_BYTES) throw new ClientError('value-too-large', 413)
+      this.exec(
+        metrics,
+        `INSERT INTO cred_refs (ref, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(ref) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        ref, body.value, this.monotonicNow(),
+      )
+      return new Response(null, { status: 204, headers: { ...NO_STORE_HEADERS, ...(exposeMetrics ? Object.fromEntries(metricsHeaders(exposeMetrics)) : {}) } })
+    }
+    if (request.method === 'DELETE') {
+      this.exec(metrics, 'DELETE FROM cred_refs WHERE ref = ?', ref)
+      return new Response(null, { status: 204, headers: { ...NO_STORE_HEADERS, ...(exposeMetrics ? Object.fromEntries(metricsHeaders(exposeMetrics)) : {}) } })
+    }
+    return json({ error: 'method-not-allowed' }, 405, exposeMetrics, { allow: 'GET, PUT, DELETE', ...NO_STORE_HEADERS })
   }
 }
 
