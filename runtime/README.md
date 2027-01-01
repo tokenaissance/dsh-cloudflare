@@ -1,33 +1,48 @@
 # dsh-cloudflare runtime
 
-The runtime runs DSH Web in a container and stores session events in Durable Object SQLite. A Worker checks identity and forwards requests. This implementation does not modify DSH source code.
+The runtime runs DSH Web in a container and stores session events, KV units, and CAS credentials in Durable Object SQLite, with attachments, oversized event spills, and incremental workspace snapshots in R2. A hardened Cloudflare Worker authenticates requests, isolates tenant origins, and forwards traffic to each user's `WorkspaceDO`. This implementation does not modify DSH source code.
 
-The first goal is for one user to open DSH, create a session, and recover it after a container restart. The container and DSH type dependencies use `0.4.0-rc.1`. Cordis uses `4.3.0` and Schemastery uses `3.21.0`.
+The container and DSH type dependencies use `0.4.0-rc.1`. Cordis uses `4.3.0` and Schemastery uses `3.21.0`.
+
+For full 6-axis cold benchmarks, scaling exponents, byte-identical digest checks, memory/give-up tables, and the security/concurrency audit closure matrix, see [docs/optimization-report-2027.md](../docs/optimization-report-2027.md).
 
 ## Current status
 
-- The session provider supports create, read, append, list, and writer leases. It does not yet support session deletion or forks.
-- SessionDO stores session events. Writes require a valid lease and contiguous event sequence numbers. An expired lease cannot write.
-- Local Miniflare tests cover denied access, lease conflicts, event writes, and event recovery after an abnormal process exit.
-- A separate local Docker test creates a session through the DSH Web API. After a container restart, the test finds the session in the DSH session list.
-- The storage, credentials, attachment, and spill providers remain unfinished interfaces. The image enables only the session provider.
-- Cloudflare Access, WorkspaceDO container forwarding, outbound interception, and a complete deployment remain unverified. Local tests do not establish production readiness.
-- WorkspaceDO enables direct internet access for the container. The `dsh.internal` route still uses the internal Worker handler. External model calls require credentials and remain unverified.
+- **All 5 S2 persistence providers are implemented and locally tested** (`bundle-s2/cordis.patch.yml` wires them all):
+  - `packages/session-persistence-do/`: Single-RTT lifecycle (`create`/`open`/`close`), microtask & in-flight append coalescing (`<= 2,000` events / `4 MiB`, `0 ms` artificial delay), automatic chunking past `2,000` events / `4 MiB`, idempotent 1-retry via `batchSha256` + `append_receipts`, non-overlapping lease renewal via `POST /lease/renew`, explicit `hasMore`-driven pagination, deletion reservations (`capabilities().delete = true`), and server-side atomic forks.
+  - `packages/storage-do/`: Exact DSH `0.4.0-rc.1` `StorageBackend` / `KvFacet` / `KvUnit` contract over `SessionDO` SQLite with version checks and batched deletes (`<= 90` keys/stmt).
+  - `packages/credentials-kv/`: Full 9-method `CredentialProvider` backed by linearizable DO SQLite CAS (`cred_refs` + versioned `cred_records`, `Cache-Control: no-store`).
+  - `packages/attachment-r2/`: Content-addressed SHA-256 (`att/v1/<sha256>`) store with PNG/JPEG/WebP/GIF magic-byte & header dimension sniffing, `HEAD` deduplication, `If-None-Match: *` CAS PUT, integrity verification on read, and streaming `saveFileStream` / `readFileStream`.
+  - `packages/spill-r2/`: Unique sanitized R2 spill locators, multipart uploads past `8 MiB`, `Range` reads, local cache, and `dsh-spill-get` helper.
+- **SessionDO v2 engine (`worker/src/session-do.ts`):** `meta` schema version `2` (with in-place v1→v2 migration), `STRICT, WITHOUT ROWID` tables, multi-row batched `INSERT` (`<= 14` rows/stmt), R2 spill for events `> 256 KiB` (R2-PUT-first + `blob_refs` refcounts preserving forked children), zero-parse raw JSON reads via `cursor.raw()`, streaming `export.jsonl`, `POST /verify`, `GET /search`, monotonic lease fencing, and opt-in `x-dsh-metrics: 1` headers (accurate lazy-cursor `rowsRead`/`rowsWritten`).
+- **Hardened Worker & Auth (`worker/src/{index,access}.ts`):** Tenant origin isolation before `/v1/*`, RFC1123 `handleOf`, full auth-header strip to container, HTML-escaped landing + CSP, strict Access RS256 JWT verification with cached `Map<kid, CryptoKey>` & `15 s`-cooldown unknown-`kid` refresh, expiring scoped v2 HMAC service tokens with dual-secret rotation (`S2_SERVICE_SECRET_PREVIOUS`), safe R2 key/traversal validation, `HEAD`/`Range` (`206`), streaming `FixedLengthStream` byte limiter (`411`/`412`), multipart R2 upload endpoints, and `405` on unsupported methods.
+- **WorkspaceDO (`worker/src/workspace-do.ts`):** `ready` flag removing warm SPA probes and redundant `setInactivityTimeout` RPCs, constructor hibernation hydration + timeout re-apply + `container.monitor()`, per-authority single-flight cookie exchange, generation-fenced non-destructive app-401 handling, zero `request.clone()` OOM (`<= 256 KiB` retry buffer only), adaptive readiness backoff, and v2 service tokens bound to `containerInstanceId`.
+- **Incremental workspace sync & event-driven container scripts (`worker/containers/dsh/`):**
+  - `dsh-sync.mjs` (v3): Packs files `<= 1 MiB` into `<= 4 MiB` content-addressed packfiles (`cas/p/<sha256>`) and splits files `> 1 MiB` into `4 MiB` chunks (`cas/<sha256>`), removing the `25 MiB` single-PUT cap and reducing `40 B` incremental edits by `> 200×` wire bytes while keeping cold restore at `6` RPCs for 1,000 files. Includes bounded pack compaction (`MAX_LIVE_PACKS = 16`), gzipped manifest (`> 4 KiB`), `node:http`/`node:https` keep-alive agents, SHA-256 verification, traversal/symlink rejection, atomic manifest cutover, and `v: 2` / legacy `snapshot.tar.gz` fallback restore.
+  - `dsh-token-watch.mjs`: Event-driven FIFO watcher replacing shell polling forks, with split-write buffering, atomic `0600` token write, token redaction, and `2 × 4 MiB` rotating log ring.
+  - `entrypoint.sh`: Fast `ip` interface discovery (zero `node -e` loop forks), Cloudflare CA cert trust refresh, FIFO watcher wiring, and best-effort `SIGTERM` incremental snapshot.
+  - `Dockerfile`: Multi-stage build bundling all 5 S2 providers, stripping build-only artifacts, and pre-warming portable `NODE_COMPILE_CACHE`.
+- **Unverified locally (`NOT_RUN`):** Docker image build / `tests/dsh-http-e2e.mjs` / `smoke:egress` require a Docker daemon (unavailable on the benchmark host). Live Cloudflare edge deployment, real Cloudflare Access JWKS, and live Containers hibernation require production Cloudflare credentials.
 
 ## Components
 
 | Path | Purpose |
 |---|---|
-| `worker/` | Worker, SessionDO, WorkspaceDO, container image, and local test configuration |
-| `packages/session-persistence-do/` | DSH session provider that calls the Worker API |
-| `packages/s2-core/` | Worker API client |
-| `packages/storage-do/`, `credentials-kv/`, `attachment-r2/`, `spill-r2/` | Unfinished persistence providers |
-| `packages/bundle-s2/` | Proposed configuration for the other providers. The current image does not use it. |
+| `worker/` | Worker, `SessionDO` v2, `WorkspaceDO`, auth, container image/scripts, and local smoke configs |
+| `packages/session-persistence-do/` | DSH session provider over `SessionDO` v2 |
+| `packages/s2-core/` | Typed Worker API client (`AbortSignal`, `S2Error.errorCode`, v2 session/R2/storage/credential APIs) |
+| `packages/storage-do/` | DSH `KvUnit` storage backend over `SessionDO` SQLite |
+| `packages/credentials-kv/` | 9-method linearizable CAS credential provider over `SessionDO` SQLite |
+| `packages/attachment-r2/` | Content-addressed dedup + streaming attachment store over R2 |
+| `packages/spill-r2/` | Range-readable + multipart spill store over R2 |
+| `packages/bundle-s2/` | `cordis.patch.yml` wiring all 5 S2 providers |
+| `benchmarks/bench-suite.ts` | Frozen 6-axis cold benchmark harness (`baseline.json` vs `optimized.json`) |
+| `tests/` | Security, `SessionDO` 100-seed oracle, `WorkspaceDO` W1–W5 oracle, providers, sync, entrypoint, and persistence tests |
 | [Local testing guide](local-testing.md) | Test scope and DSH Web API recovery test notes |
 
 ## Local checks
 
-Install dependencies in a Node 24 environment. Run the type check and tests:
+Install dependencies in Node 22/24, then run typecheck, unit/oracle tests, and Miniflare smoke tests:
 
 ```sh
 cd runtime
@@ -35,40 +50,30 @@ corepack pnpm install --frozen-lockfile --config.auto-install-peers=false
 corepack pnpm typecheck
 corepack pnpm test
 cd worker
-corepack pnpm smoke
-corepack pnpm smoke:recovery
+XDG_CONFIG_HOME=/tmp/.config corepack pnpm smoke
+XDG_CONFIG_HOME=/tmp/.config corepack pnpm smoke:full-s2
+XDG_CONFIG_HOME=/tmp/.config corepack pnpm smoke:recovery
 ```
 
-`smoke` tests the Worker and SessionDO with `wrangler.smoke.toml` and Miniflare. This configuration does not start a Cloudflare container. `smoke:recovery` writes DSH session events, exits the provider process without releasing its lease, and restarts Miniflare. The test waits 31 seconds for the 30-second lease to expire. It then reads the events.
+To reproduce the frozen 6-axis cold benchmark suite (requires Node 22+ with `--experimental-transform-types`):
 
-The test scripts use temporary persistence directories and do not need a Cloudflare account. Test identity headers work only when `ALLOW_INSECURE_DEV=true`, no service secret is configured, and the request host is a loopback address. These headers do not replace Cloudflare Access.
+```sh
+cd runtime
+XDG_CONFIG_HOME=/tmp/.config node --experimental-transform-types benchmarks/bench-suite.ts --arm optimized --out benchmarks/results/optimized.json
+```
 
-To test the DSH container separately, build the image from `runtime/`:
+`smoke`, `smoke:full-s2`, and `smoke:recovery` use temporary persistence directories under `wrangler.smoke.toml` and do not need a Cloudflare account or Docker. Dev identity headers work only when `ALLOW_INSECURE_DEV=true`, no service secret is configured, no `cf-ray` header is present, and the request host is loopback.
+
+## Container tests (requires Docker daemon)
+
+Build and test the DSH container image from `runtime/`:
 
 ```sh
 docker build -f worker/containers/dsh/Dockerfile -t dsh-cloudflare-local .
 ```
 
-The image loads the session provider through `session-patch.yml` in the DSH Web profile. `tests/dsh-http-e2e.mjs` creates a session through the DSH Web API and checks it after a container restart. The [local testing guide](local-testing.md) describes the test and its limits. The container test uses Miniflare, but does not cover the WorkspaceDO container forwarding path.
+Run `corepack pnpm smoke:egress` from `runtime/worker` (with Docker running) to test the real `WorkspaceDO` startup path, container egress, internal `dsh.internal` interception, and service-token rejection on public routes. Do not deploy `wrangler.egress-test.toml` or `wrangler.smoke.toml`.
 
-## Container internet access
+## Design references
 
-WorkspaceDO starts the container with internet access enabled. DSH and its tools can connect to public services without a domain allowlist. The `dsh.internal` HTTP route remains intercepted by the Worker for session and workspace storage. The public Worker requires an Access identity and rejects service tokens. Cloudflare Containers applies its own network limits.
-
-Container code can send data to external services. Treat workspace files and credentials available inside the container as accessible to that code. Use a trusted user and trusted tools.
-
-Run `corepack pnpm smoke:egress` from `runtime/worker` to test the actual WorkspaceDO startup path with local Wrangler and Docker. The test uses its own temporary local Worker configuration. It checks HTTP, TCP, and HTTPS reachability to public services, plus the internal session API. It also checks that the public API rejects a valid service token. The external checks use unauthenticated requests and do not confirm a model response. Do not deploy `wrangler.egress-test.toml`.
-
-## Workspace recovery and DSH token
-
-When recovery is enabled, `dsh-restore.sh` reads the workspace snapshot. A missing snapshot is treated as a first start. Other recovery errors stop DSH from starting. `dsh-snapshot.sh` can upload a workspace snapshot on demand, with a 25 MiB limit. Automatic snapshots and file recovery after restart have not passed end-to-end validation.
-
-The container writes the DSH launch token to a file with `0600` permissions. WorkspaceDO reads the token and exchanges it for a DSH cookie. It uses that cookie to forward requests. The full exchange and forwarding path still needs validation in Cloudflare.
-
-The runtime includes a Wrangler deployment command, but deployment remains unverified. Before deployment, configure the owner, workspace name, Cloudflare Access, and service secret. Test the target environment.
-
-## Design references and historical results
-
-The design references are `docs/dsh-cloudflare.md`, `docs/do-sqlite-schema.md`, `docs/execarm-protocol.md`, and `docs/cloudflare-facts-2026-11.md`. An earlier image test used DSH `0.2.2-rc.1`. Its build took 352 seconds and produced a 1.33 GB image. These numbers do not describe the current image.
-
-The earlier test found that DSH rejects the bind addresses `0.0.0.0` and `::`. The entrypoint therefore selects a concrete IP address. An earlier npm install skipped some install scripts. Check the native dependencies separately if PTY or subprocess features fail.
+The design references are `docs/dsh-cloudflare.md`, `docs/do-sqlite-schema.md`, `docs/execarm-protocol.md`, `docs/cloudflare-facts-2026-11.md`, and [docs/optimization-report-2027.md](../docs/optimization-report-2027.md).
