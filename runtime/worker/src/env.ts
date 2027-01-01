@@ -1,6 +1,8 @@
 /** Bindings and vars shared by the Worker and the container-backed WorkspaceDO. */
+import type { SessionDO } from './session-do'
+
 export interface Env {
-  SESSION: DurableObjectNamespace
+  SESSION: DurableObjectNamespace<SessionDO>
   WORKSPACE: DurableObjectNamespace
   BLOBS: R2Bucket
   CREDENTIALS: KVNamespace

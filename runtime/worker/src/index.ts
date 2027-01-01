@@ -133,7 +133,7 @@ function requiredScopeFor(scope: string | undefined): string | undefined {
 async function writeBoundedStream(
   request: Request,
   maxBytes: number,
-  sink: (stream: ReadableStream<Uint8Array>, byteLength: number) => Promise<Response>,
+  sink: (body: ReadableStream<Uint8Array> | Uint8Array, byteLength: number) => Promise<Response>,
 ): Promise<Response> {
   const clHeader = request.headers.get('content-length')
   if (!clHeader || !DIGITS_RE.test(clHeader)) {
@@ -148,9 +148,7 @@ async function writeBoundedStream(
   }
   if (!request.body) {
     if (declaredLen !== 0) return new Response('empty body', { status: 400 })
-    const fixed = new FixedLengthStream(0)
-    void fixed.writable.close()
-    return sink(fixed.readable, 0)
+    return sink(new Uint8Array(0), 0)
   }
   let seen = 0
   let limitError: 'too-large' | 'mismatch' | null = null
@@ -339,8 +337,9 @@ async function api(request: Request, env: Env, user: string): Promise<Response> 
     if (request.method === 'PUT') {
       const contentType = safeContentType(request.headers.get('content-type'))
       const onlyIfNoneMatch = request.headers.get('if-none-match') === '*'
-      return writeBoundedStream(request, MAX_SINGLE_BLOB_BYTES, async (stream) => {
-        const result = await env.BLOBS.put(key, stream, {
+      return writeBoundedStream(request, MAX_SINGLE_BLOB_BYTES, async (stream, byteLength) => {
+        const payload = byteLength === 0 ? new Uint8Array(0) : stream
+        const result = await env.BLOBS.put(key, payload, {
           httpMetadata: { contentType },
           ...(onlyIfNoneMatch ? { onlyIf: { etagDoesNotMatch: '*' } } : {}),
         })
