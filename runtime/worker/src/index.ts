@@ -173,9 +173,25 @@ async function writeBoundedStream(
   const pipePromise = request.body.pipeThrough(limiter).pipeTo(fixed.writable)
   const sinkPromise = sink(fixed.readable, declaredLen)
   try {
-    const [, response] = await Promise.all([pipePromise, sinkPromise])
-    return response
+    // If the sink resolves early with 412 (e.g., R2 onlyIf: etagDoesNotMatch:'*' short-circuit),
+    // do not deadlock waiting on an unconsumed stream.
+    const winner = await Promise.race([
+      sinkPromise.then((res) => ({ kind: 'sink' as const, res })),
+      pipePromise.then(() => ({ kind: 'pipe' as const })),
+    ])
+    if (winner.kind === 'sink') {
+      if (winner.res.status === 412) {
+        void fixed.readable.cancel().catch(() => {})
+        void pipePromise.catch(() => {})
+        return winner.res
+      }
+      await pipePromise
+      return winner.res
+    }
+    return await sinkPromise
   } catch (err) {
+    void fixed.readable.cancel().catch(() => {})
+    void pipePromise.catch(() => {})
     await sinkPromise.catch(() => {})
     if (limitError === 'too-large') return new Response('blob too large', { status: 413 })
     if (limitError === 'mismatch') return new Response('content-length mismatch', { status: 400 })
