@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+/**
+ * Container helper for reading spilled R2 artifacts returned by `@tokenaissance/dsh-spill-r2`.
+ * Usage: dsh-spill-get <locator> [--start <byte>] [--end <byte>]
+ */
+const args = process.argv.slice(2)
+const locator = args[0]
+if (!locator) {
+  console.error('Usage: dsh-spill-get <locator> [--start <byte>] [--end <byte>]')
+  process.exit(2)
+}
+let start
+let end
+for (let i = 1; i < args.length; i++) {
+  if (args[i] === '--start' && args[i + 1] !== undefined) start = args[++i]
+  else if (args[i] === '--end' && args[i + 1] !== undefined) end = args[++i]
+}
+const endpoint = (process.env.DSH_S2_ENDPOINT ?? '').replace(/\/+$/, '')
+const token = process.env.DSH_S2_TOKEN ?? ''
+if (!endpoint || !token) {
+  console.error('dsh-spill-get: DSH_S2_ENDPOINT and DSH_S2_TOKEN are required')
+  process.exit(1)
+}
+const encoded = locator.split('/').filter(Boolean).map(encodeURIComponent).join('/')
+const headers = { authorization: `Bearer ${token}` }
+if (start !== undefined || end !== undefined) {
+  headers.range = `bytes=${start ?? '0'}-${end ?? ''}`
+}
+const res = await fetch(`${endpoint}/v1/blobs/${encoded}`, { headers })
+if (!res.ok) {
+  console.error(`dsh-spill-get: HTTP ${res.status}`)
+  process.exit(1)
+}
+const reader = res.body?.getReader()
+if (!reader) process.exit(0)
+while (true) {
+  const { value, done } = await reader.read()
+  if (done) break
+  if (value) process.stdout.write(value)
+}

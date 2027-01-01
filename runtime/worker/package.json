@@ -10,6 +10,7 @@
     "typecheck": "tsc -p ../tsconfig.json --noEmit",
     "smoke": "bash scripts/smoke-sessions.sh",
     "smoke:recovery": "bash scripts/smoke-recovery.sh",
+    "smoke:full-s2": "bash scripts/smoke-full-s2.sh",
     "smoke:egress": "bash scripts/smoke-egress.sh"
   },
   "devDependencies": {
