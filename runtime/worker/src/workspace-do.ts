@@ -1,41 +1,54 @@
 /**
- * One container per user, using the Durable Object Container API
- * (`ctx.container`). Starts `dsh --profile web` on first request, mints the
- * provider service token for it, exchanges the container's launch token for the
- * DSH browser-session cookie, and forwards HTTP + WebSocket upgrades with that
- * cookie — and nothing else — attached.
+ * One container per user, using the Durable Object Container API.
  *
- * The host in the URL handed to `getTcpPort().fetch()` is not a routing
- * address (the dial always reaches the container's private port); it is the
- * `Host` header dsh sees. The DO therefore chooses the authority explicitly:
- * the tenant host `<handle>.<BASE_DOMAIN>` when the request carries
- * `x-dsh-handle`, and `container` for a direct DO call. The launch-token
- * exchange uses the *same* authority (see `portFor()`), because the DSH cookie
- * name is `sha256(authority)` and its signed payload is bound to it.
- *
- * Usage accounting (container seconds → `container_sessions` / `usage_period`)
- * is intentionally absent here: the standalone Worker has no D1 binding. The
- * SaaS app's copy of this class (`dsh-cloudflare-saas`, `app/src/core/
- * dsh-runtime/workspace-do.ts`) keeps the same proxy logic and adds the D1
- * metering.
+ * Optimizations & security/concurrency fixes:
+ * - `this.ready` flag eliminates redundant warm `setInactivityTimeout()` RPCs and
+ *   wasted `GET /` SPA readiness probes (warm requests: 2 HTTP + 1 control -> 1 HTTP).
+ * - Constructor hydrates persisted `userId` and `handle` across DO hibernation,
+ *   re-applies `setInactivityTimeout()`, and attaches `container.monitor()`.
+ * - Single-flight `exchanging` map per `(containerGen, authority)` eliminates
+ *   N-way `container.exec` cookie storms.
+ * - Generation-fenced single-flight `recover()` with 15s cooldown prevents
+ *   401 thundering herds from destroying freshly started containers.
+ * - Application-level 401s (where cookie is unchanged & valid) return 401
+ *   directly — NEVER calling `container.destroy()`.
+ * - Zero `request.clone()` OOM: GET/HEAD/WS forward directly; bodies <= 256 KiB
+ *   buffer once into ArrayBuffer for clean 1-retry; larger/streaming bodies
+ *   forward without buffering.
+ * - Strips all auth/Access/proxy headers before forwarding into the container.
+ * - Mints scoped expiring v2 service tokens bound to `containerInstanceId`.
+ * - Adaptive readiness backoff (50ms -> 100ms -> 200ms) + early exit detection.
+ * - Optional `alarm()` keepalive refreshes timeout while running.
  */
 import { DurableObject } from 'cloudflare:workers'
 import { scheduler } from 'node:timers/promises'
+import { mintServiceToken } from './access'
 import type { Env } from './env'
 import { fetchDshCookie } from './session-cookie'
 
 const PORT = 8080
-const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000
-/** Authority used when the request has no handle (DO called directly). */
+const DEFAULT_INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000
+const MAX_INACTIVITY_TIMEOUT_MS = 6 * 60 * 60 * 1000
 const FALLBACK_AUTHORITY = 'container'
+const MAX_RETRY_BODY_BYTES = 256 * 1024
+const DESTRUCTIVE_RECOVERY_COOLDOWN_MS = 15_000
+const DIGITS_RE = /^\d+$/
 
-/** v1.<b64url(user)>.<b64url(HMAC-SHA256(user))>; the Worker verifies it. */
-async function mintServiceToken(user: string, secret: string): Promise<string> {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(user)))
-  const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
-  return `v1.${b64(new TextEncoder().encode(user))}.${b64(mac)}`
-}
+const STRIP_TO_CONTAINER = [
+  'cookie',
+  'authorization',
+  'proxy-authorization',
+  'cf-access-jwt-assertion',
+  'cf-access-authenticated-user-email',
+  'cf-access-client-id',
+  'cf-access-client-secret',
+  'x-dev-user',
+  'x-dsh-handle',
+  'x-dsh-owner',
+  'x-dsh-user',
+] as const
+
+const ALLOWED_TIERS = new Set(['lite', 'basic', 'standard-1', 'standard-2', 'standard-3', 'standard-4', 'dev', 'standard'])
 
 /** A log-safe error message: anything that looks like a launch token is redacted. */
 function errorMessage(error: unknown): string {
@@ -44,133 +57,243 @@ function errorMessage(error: unknown): string {
 
 export class WorkspaceDO extends DurableObject<Env> {
   private starting: Promise<void> | undefined
-  /**
-   * `name=value` of the DSH browser-session cookie, minted inside the container
-   * for `authority` (see `cookieAuthority`). Memory only, by design: the launch
-   * token dies with the container process, so a persisted cookie would only be
-   * a stale credential.
-   */
-  private dshCookie?: string
-  /** Authority the cached cookie was minted for (`container` or the tenant host). */
-  private cookieAuthority?: string
-  /** When this DO started the current container (usage accounting). */
+  private recovering: Promise<void> | undefined
+  private ready = false
+  private containerGen = 0
+  private lastDestroyAt = 0
+  private monitoring = false
+  private containerExited = false
+  private containerInstanceId: string | undefined
+  private readonly cookies = new Map<string, { value: string; gen: number }>()
+  private readonly exchanging = new Map<string, Promise<string | undefined>>()
   private startedAt?: number
-  /** Handle of the last tenant request; used for `--public-url` at start. */
   private handle?: string
+  private persistedUserId?: string
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
+    void ctx.blockConcurrencyWhile(async () => {
+      this.persistedUserId = await ctx.storage.get<string>('userId')
+      this.handle = await ctx.storage.get<string>('handle')
+      this.containerInstanceId = await ctx.storage.get<string>('containerInstanceId')
+      if (ctx.container?.running) {
+        await ctx.container.setInactivityTimeout(this.inactivityTimeoutMs()).catch(() => {})
+        this.watchContainer()
+      }
+    })
   }
 
-  /** `ws:<user_id>` (decision A5: the id is the user, never the handle). */
+  private inactivityTimeoutMs(): number {
+    const raw = this.env.DSH_INACTIVITY_TIMEOUT_MS
+    if (raw && DIGITS_RE.test(raw)) {
+      const n = Number(raw)
+      if (n > 0 && n <= MAX_INACTIVITY_TIMEOUT_MS) return n
+    }
+    return DEFAULT_INACTIVITY_TIMEOUT_MS
+  }
+
+  private instanceTier(): 'lite' | 'basic' | 'standard-1' | 'standard-2' | 'standard-3' | 'standard-4' {
+    const tier = this.env.DSH_CONTAINER_INSTANCE?.trim().toLowerCase()
+    if (tier && ALLOWED_TIERS.has(tier)) {
+      if (tier === 'dev') return 'lite'
+      if (tier === 'standard') return 'standard-1'
+      return tier as 'lite' | 'basic' | 'standard-1' | 'standard-2' | 'standard-3' | 'standard-4'
+    }
+    return 'lite'
+  }
+
   private get userId(): string {
-    return this.ctx.id.name?.replace(/^ws:/, '') ?? ''
+    return this.persistedUserId || this.ctx.id.name?.replace(/^ws:/, '') || ''
   }
 
-  /**
-   * The authority the container must see on the wire.
-   *
-   * With a handle this is the real tenant host, so dsh's `/api` same-authority
-   * fence compares the browser's `Origin` to the forwarded `Host` and passes,
-   * and the cookie is named/signed for the host the browser actually uses.
-   * Without one (a direct DO call) it stays `container`, the pre-handle
-   * behaviour.
-   */
-  private authorityFor(handle: string | null): string {
+  private authorityFor(handle: string | null | undefined): string {
     const base = this.env.BASE_DOMAIN?.toLowerCase()
     return handle && base ? `${handle.toLowerCase()}.${base}` : FALLBACK_AUTHORITY
   }
 
-  async fetch(request: Request): Promise<Response> {
-    const container = this.ctx.container!
-    const handle = request.headers.get('x-dsh-handle')
-    if (handle) this.handle = handle
-    const authority = this.authorityFor(handle)
-    // A cookie minted for another authority has the wrong name and the wrong
-    // signed audience, so it can only produce a 401: drop it and re-mint.
-    if (this.cookieAuthority !== authority) {
-      this.dshCookie = undefined
-      this.cookieAuthority = authority
-    }
-    if (!container.running) {
-      // A stopped container is a new `dsh web` process with a new launch token,
-      // so any cookie this DO still holds is dead. (No D1 here: the SaaS app's
-      // copy closes its usage row at this point.)
-      this.dshCookie = undefined
-      this.startedAt = undefined
-    }
-    await this.ensureStarted()
-    if (!this.dshCookie) await this.exchangeCookie(container, authority)
-    return this.forwardWithAuth(request, container, authority)
+  private watchContainer(): void {
+    const container = this.ctx.container
+    if (!container || this.monitoring) return
+    this.monitoring = true
+    this.containerExited = false
+    const seenGen = this.containerGen
+    const p = container.monitor?.()
+    if (!p) { this.monitoring = false; return }
+    void p.then(
+      () => { this.onContainerExit(seenGen) },
+      () => { this.onContainerExit(seenGen) },
+    )
   }
 
-  /** Forward with the DSH cookie, recovering once from a stale cookie. */
+  private onContainerExit(seenGen: number): void {
+    if (seenGen !== this.containerGen) return
+    this.monitoring = false
+    this.containerExited = true
+    this.ready = false
+    this.cookies.clear()
+    this.startedAt = undefined
+  }
+
+  async alarm(): Promise<void> {
+    const container = this.ctx.container
+    if (container?.running) {
+      await container.setInactivityTimeout(this.inactivityTimeoutMs()).catch(() => {})
+      await this.ctx.storage.setAlarm(Date.now() + Math.min(10 * 60_000, this.inactivityTimeoutMs())).catch(() => {})
+    }
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const container = this.ctx.container!
+    const incomingOwner = request.headers.get('x-dsh-owner')?.toLowerCase()
+    if (incomingOwner && incomingOwner !== this.persistedUserId) {
+      this.persistedUserId = incomingOwner
+      void this.ctx.storage.put('userId', incomingOwner).catch(() => {})
+    }
+    const handle = request.headers.get('x-dsh-handle')?.toLowerCase() || null
+    if (handle && handle !== this.handle) {
+      this.handle = handle
+      void this.ctx.storage.put('handle', handle).catch(() => {})
+    }
+    const authority = this.authorityFor(handle ?? this.handle)
+
+    if (!container.running) {
+      this.ready = false
+      this.cookies.clear()
+      this.startedAt = undefined
+    }
+
+    // Fast path: skip ensureStarted() & setInactivityTimeout() & probe on warm requests!
+    if (!container.running || !this.ready) {
+      await this.ensureStarted()
+    }
+
+    const seenGen = this.containerGen
+    let cookie = this.cookies.get(authority)
+    if (!cookie || cookie.gen !== seenGen) {
+      const minted = await this.exchangeCookieSingleFlight(container, authority, seenGen)
+      if (minted) cookie = { value: minted, gen: seenGen }
+    }
+
+    return this.forwardWithAuth(request, container, authority, seenGen, cookie?.value)
+  }
+
+  private async bufferRetryableBody(request: Request): Promise<{ kind: 'none' } | { kind: 'buffered'; bytes: ArrayBuffer } | { kind: 'stream' }> {
+    if (request.body === null || request.method === 'GET' || request.method === 'HEAD') return { kind: 'none' }
+    if (request.headers.get('upgrade')?.toLowerCase() === 'websocket') return { kind: 'none' }
+    const cl = request.headers.get('content-length')
+    if (cl && DIGITS_RE.test(cl)) {
+      const len = Number(cl)
+      if (Number.isSafeInteger(len) && len <= MAX_RETRY_BODY_BYTES) {
+        return { kind: 'buffered', bytes: await request.arrayBuffer() }
+      }
+    }
+    return { kind: 'stream' }
+  }
+
+  private buildForwardedRequest(
+    original: Request,
+    bodyState: { kind: 'none' } | { kind: 'buffered'; bytes: ArrayBuffer } | { kind: 'stream' },
+    authority: string,
+    cookie?: string,
+  ): Request {
+    const url = new URL(original.url)
+    url.protocol = 'http:'
+    url.host = authority
+    const headers = new Headers(original.headers)
+    if (headers.get('host') !== authority) headers.delete('host')
+    // Strip ALL user/Access/internal identity headers before entering container!
+    for (const h of STRIP_TO_CONTAINER) headers.delete(h)
+    if (cookie) headers.set('cookie', cookie)
+    if (bodyState.kind === 'buffered') {
+      return new Request(url, { method: original.method, headers, body: bodyState.bytes, redirect: original.redirect })
+    }
+    if (bodyState.kind === 'none') {
+      return new Request(url, { method: original.method, headers, redirect: original.redirect })
+    }
+    return new Request(url, { method: original.method, headers, body: original.body, redirect: original.redirect })
+  }
+
+  /** Forward with the DSH cookie; single-flight refresh on 401; never destroy on app-level 401. */
   private async forwardWithAuth(
     request: Request,
     container: Container,
     authority: string,
+    seenGen: number,
+    usedCookie: string | undefined,
   ): Promise<Response> {
-    let response = await this.forward(request, container, authority)
-    if (response.status !== 401 || !this.dshCookie) return response
-    await this.discard(response)
-    this.dshCookie = undefined
-    await this.exchangeCookie(container, authority)
-    if (this.dshCookie) {
-      response = await this.forward(request, container, authority)
-      if (response.status !== 401) return response
-      await this.discard(response)
+    const bodyState = await this.bufferRetryableBody(request)
+    let response: Response
+    try {
+      response = await container.getTcpPort(PORT).fetch(this.buildForwardedRequest(request, bodyState, authority, usedCookie))
+    } catch (err) {
+      // Transport failure means container may have crashed: clear ready flag so next call probes.
+      if (this.containerGen === seenGen) this.ready = false
+      throw err
     }
-    this.dshCookie = undefined
-    this.startedAt = undefined
-    await container.destroy().catch(() => {})
-    await this.ensureStarted()
-    if (!this.dshCookie) await this.exchangeCookie(container, authority)
-    return this.forward(request, container, authority)
+
+    if (response.status !== 401) return response
+    // Non-retryable streaming bodies cannot be replayed without buffering in 128 MB DO RAM.
+    if (bodyState.kind === 'stream') {
+      void this.exchangeCookieSingleFlight(container, authority, seenGen).catch(() => {})
+      return response
+    }
+
+    // Did another concurrent request already rotate the cookie or generation?
+    const latest = this.cookies.get(authority)
+    if (latest && (latest.gen !== seenGen || latest.value !== usedCookie)) {
+      await this.discard(response)
+      return container.getTcpPort(PORT).fetch(this.buildForwardedRequest(request, bodyState, authority, latest.value))
+    }
+
+    // Re-exchange single-flight against the same container generation.
+    const refreshed = await this.exchangeCookieSingleFlight(container, authority, seenGen, true)
+    if (refreshed && refreshed === usedCookie && container.running) {
+      // Same launch token -> same valid cookie -> this is an application-level 401 (e.g., Origin check).
+      // DO NOT destroy the running container!
+      return response
+    }
+    if (refreshed) {
+      await this.discard(response)
+      return container.getTcpPort(PORT).fetch(this.buildForwardedRequest(request, bodyState, authority, refreshed))
+    }
+
+    // Cookie exchange returned null (launch token / DSH auth is genuinely dead).
+    // Guard destructive recovery with generation fencing + single-flight + cooldown.
+    if (this.containerGen !== seenGen) {
+      await this.discard(response)
+      const cur = this.cookies.get(authority)
+      return container.getTcpPort(PORT).fetch(this.buildForwardedRequest(request, bodyState, authority, cur?.value))
+    }
+    if (Date.now() - this.lastDestroyAt < DESTRUCTIVE_RECOVERY_COOLDOWN_MS) {
+      return response
+    }
+    await this.discard(response)
+    await this.recoverSingleFlight(container, seenGen)
+    const newGen = this.containerGen
+    const newCookie = await this.exchangeCookieSingleFlight(container, authority, newGen)
+    return container.getTcpPort(PORT).fetch(this.buildForwardedRequest(request, bodyState, authority, newCookie))
   }
 
-  private forward(
-    request: Request,
-    container: Container,
-    authority: string,
-  ): Promise<Response> {
-    const attempt = request.body === null ? request : request.clone()
-    const url = new URL(attempt.url)
-    url.protocol = 'http:'
-    // dsh's /api browser-trust fence compares the browser's `Origin` with the
-    // forwarded `Host`, and the DSH cookie is named/signed for that authority:
-    // the tenant host must be the authority on this hop, not `container`.
-    url.host = authority
-    const forwarded = new Request(url, attempt)
-    // Keep the browser's `Host` header when it already names this authority.
-    // A non-tenant request carries a different host, so drop the inherited
-    // header and let `url.host` (the fallback `container`) be the authority.
-    if (forwarded.headers.get('host') !== authority) forwarded.headers.delete('host')
-    // The container runs arbitrary agent code: the user's app session must
-    // never cross into it. The only credential on this hop is the DSH cookie.
-    forwarded.headers.delete('cookie')
-    forwarded.headers.delete('x-dsh-handle')
-    if (this.dshCookie) forwarded.headers.set('cookie', this.dshCookie)
-    return container.getTcpPort(PORT).fetch(forwarded)
+  private recoverSingleFlight(container: Container, seenGen: number): Promise<void> {
+    if (this.recovering) return this.recovering
+    if (this.containerGen !== seenGen) return Promise.resolve()
+    this.recovering = (async () => {
+      if (this.containerGen !== seenGen) return
+      this.lastDestroyAt = Date.now()
+      this.ready = false
+      this.cookies.clear()
+      this.startedAt = undefined
+      this.containerGen++
+      await container.destroy().catch(() => {})
+      await this.ensureStarted()
+    })().finally(() => { this.recovering = undefined })
+    return this.recovering
   }
 
   private async discard(response: Response): Promise<void> {
-    try {
-      await response.body?.cancel()
-    } catch {
-      // The retry does not depend on draining the rejected response.
-    }
+    try { await response.body?.cancel() } catch { /* ignore */ }
   }
 
-  /**
-   * Dial the container with `authority` as the HTTP host.
-   *
-   * `getTcpPort()` ignores the URL host for routing (it always reaches the
-   * container's private port); the host only sets the `Host` header dsh reads.
-   * `fetchDshCookie()` builds `http://container/?token=…`, so this adapter
-   * rewrites that host to `authority`. Exchange and forwarding MUST agree:
-   * the cookie name is `sha256(authority)` and the signed payload is bound to
-   * that authority, so a mismatch mints a cookie the next request cannot use.
-   */
   private portFor(
     container: Container,
     authority: string,
@@ -178,28 +301,59 @@ export class WorkspaceDO extends DurableObject<Env> {
     const port = container.getTcpPort(PORT)
     return {
       fetch(input, init) {
-        const url = new URL(
-          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
-        )
+        const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
         url.host = authority
         return port.fetch(url, init)
       },
     }
   }
 
-  private async exchangeCookie(container: Container, authority: string): Promise<void> {
+  private exchangeCookieSingleFlight(
+    container: Container,
+    authority: string,
+    gen: number,
+    force = false,
+  ): Promise<string | undefined> {
+    if (!force) {
+      const existing = this.cookies.get(authority)
+      if (existing && existing.gen === gen) return Promise.resolve(existing.value)
+    }
+    const key = `${gen}:${authority}`
+    const inflight = this.exchanging.get(key)
+    if (inflight) return inflight
+    const work = this.runExchangeCookie(container, authority, gen).finally(() => {
+      this.exchanging.delete(key)
+    })
+    this.exchanging.set(key, work)
+    return work
+  }
+
+  private async runExchangeCookie(container: Container, authority: string, gen: number): Promise<string | undefined> {
     const port = this.portFor(container, authority)
-    this.dshCookie = undefined
+    let firstError: unknown
     for (let attempt = 0; attempt < 25; attempt++) {
+      if (gen !== this.containerGen || this.containerExited) return undefined
       try {
         const cookie = await fetchDshCookie((argv) => container.exec(argv), port)
-        if (cookie) { this.dshCookie = cookie; return }
+        if (cookie) {
+          if (gen === this.containerGen) {
+            this.cookies.set(authority, { value: cookie, gen })
+          }
+          return cookie
+        }
       } catch (error) {
-        if (attempt === 24) console.warn('dsh auth: launch-token exchange failed:', errorMessage(error))
+        if (firstError === undefined) firstError = error
+        if (attempt === 24) {
+          console.warn('dsh auth: launch-token exchange failed:', errorMessage(firstError), 'final:', errorMessage(error))
+        }
       }
-      if (attempt < 24) await scheduler.wait(200)
+      if (attempt < 24) {
+        const backoff = attempt < 4 ? 50 : attempt < 10 ? 100 : 200
+        await scheduler.wait(backoff)
+      }
     }
-    console.warn('dsh auth: no session cookie')
+    console.warn('dsh auth: no session cookie after 25 attempts')
+    return undefined
   }
 
   private ensureStarted(): Promise<void> {
@@ -210,51 +364,63 @@ export class WorkspaceDO extends DurableObject<Env> {
 
   private async startAndWaitForPort(): Promise<void> {
     const container = this.ctx.container!
-    // The container gets the same authority the proxy will use. Without a
-    // handle (direct DO call) this is `container`, the pre-handle behaviour.
     const authority = this.authorityFor(this.handle ?? null)
+    const timeoutMs = this.inactivityTimeoutMs()
+
     if (!container.running) {
-      if (!this.env.S2_SERVICE_SECRET || !this.userId) throw new Error('The container identity is not configured.')
-      const token = await mintServiceToken(this.userId, this.env.S2_SERVICE_SECRET)
-      await container.interceptOutboundHttp('dsh.internal', (this.ctx.exports as unknown as { InternalAPI(options: { props: { owner: string } }): Fetcher }).InternalAPI({ props: { owner: this.userId } }))
+      const uid = this.userId
+      if (!this.env.S2_SERVICE_SECRET || !uid) throw new Error('The container identity is not configured.')
+      this.containerGen++
+      this.ready = false
+      this.cookies.clear()
+      this.containerInstanceId = crypto.randomUUID()
+      void this.ctx.storage.put('containerInstanceId', this.containerInstanceId).catch(() => {})
+      const token = await mintServiceToken(uid, this.env.S2_SERVICE_SECRET, { containerId: this.containerInstanceId })
+      await container.interceptOutboundHttp(
+        'dsh.internal',
+        (this.ctx.exports as unknown as { InternalAPI(options: { props: { owner: string; containerId: string } }): Fetcher }).InternalAPI({
+          props: { owner: uid, containerId: this.containerInstanceId },
+        }),
+      )
       container.start({
         image: container.images.dsh,
-        instance: 'lite',
-        // Keep the internal route intercepted and allow public network access.
+        instance: this.instanceTier(),
         enableInternet: true,
         env: {
           DSH_S2_ENDPOINT: 'http://dsh.internal',
           ...(this.env.DSH_CONTAINER_BIND_HOST ? { DSH_BIND_HOST: this.env.DSH_CONTAINER_BIND_HOST } : {}),
-          // `--public-url` only advertises absolute links (printed URL,
-          // runtime context, DSH_WEB_URL); it grants no trust. The actual
-          // browser-facing root is the same tenant authority the cookie is
-          // minted for.
           ...(authority !== FALLBACK_AUTHORITY ? { DSH_PUBLIC_URL: `https://${authority}` } : {}),
-          // The authority the browser uses. dsh's /api browser-trust fence
-          // compares the browser's `Origin` against this, so it must be the
-          // real tenant host, not `container`.
           DSH_TRUSTED_HOST: authority,
-          // Restore workspace + read-only profile before dsh starts.
           DSH_S2_RESTORE: '1',
           DSH_S2_WORKSPACE: '/workspace',
-          ...(token ? { DSH_S2_TOKEN: token } : {}),
+          DSH_S2_TOKEN: token,
         },
       })
       this.startedAt = Date.now()
+      this.watchContainer()
     }
-    await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS)
+
+    await container.setInactivityTimeout(timeoutMs)
     const port = this.portFor(container, authority)
-    for (let attempt = 0; attempt < 100; attempt++) {
+    for (let attempt = 0; attempt < 150; attempt++) {
+      if (this.containerExited) {
+        throw new Error('container exited before becoming ready')
+      }
       try {
-        // DSH web has no dedicated /health route; the SPA fallback at / is the readiness signal.
         const res = await port.fetch('http://container/', { signal: AbortSignal.timeout(1000) })
         await res.body?.cancel()
-        if (res.ok || res.status === 401) return
+        if (res.ok || res.status === 401) {
+          this.ready = true
+          return
+        }
       } catch {
-        // not listening yet
+        // Not listening yet.
       }
-      await scheduler.wait(200)
+      const backoff = attempt < 6 ? 50 : attempt < 16 ? 100 : 200
+      await scheduler.wait(backoff)
     }
+    this.ready = false
+    await container.destroy().catch(() => {})
     throw new Error(`container did not become ready on port ${PORT}`)
   }
 }

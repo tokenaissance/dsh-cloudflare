@@ -33,7 +33,7 @@ bucket_name = "dsh-cloudflare-egress-test-blobs"
 
 [[kv_namespaces]]
 binding = "CREDENTIALS"
-id = "6ef568ac1b394a06b40536c20b35b901"
+id = "00000000000000000000000000000000"
 
 [vars]
 BASE_DOMAIN = "dsh.example"

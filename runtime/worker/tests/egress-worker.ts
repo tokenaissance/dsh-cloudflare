@@ -1,6 +1,6 @@
 import { WorkspaceDO } from '../src/workspace-do'
 import app from '../src/index'
-import { serviceUser } from '../src/access'
+import { mintServiceToken, serviceUser } from '../src/access'
 export { InternalAPI, SessionDO } from '../src/index'
 export { WorkspaceDO }
 import type { Env } from '../src/env'
@@ -33,10 +33,7 @@ export class EgressProbe extends WorkspaceDO {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (new URL(request.url).pathname === '/public-token') {
-      const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.S2_SERVICE_SECRET!), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-      const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(env.OWNER_EMAIL)))
-      const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
-      const token = `v1.${b64(new TextEncoder().encode(env.OWNER_EMAIL))}.${b64(mac)}`
+      const token = await mintServiceToken(env.OWNER_EMAIL, env.S2_SERVICE_SECRET!)
       const probe = new Request('http://public.example/v1/sessions', { headers: { authorization: `Bearer ${token}` } })
       if (await serviceUser(probe, env) !== env.OWNER_EMAIL) return new Response('The test token is invalid.', { status: 500 })
       return app.fetch(probe, env)
