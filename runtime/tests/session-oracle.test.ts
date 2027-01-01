@@ -37,16 +37,22 @@ function makeSqliteStorage(db: any) {
         // Support multi-statement schema DDL scripts cleanly
         if (bindings.length === 0 && (trimmed.includes(';') && trimmed.split(';').filter((s) => s.trim()).length > 1)) {
           db.exec(query)
-          return { toArray: () => [], rowsRead: 0, rowsWritten: 0, [Symbol.iterator]: function* () {} }
+          return { toArray: () => [], raw: () => [][Symbol.iterator](), rowsRead: 0, rowsWritten: 0, [Symbol.iterator]: function* () {} }
         }
         const stmt = db.prepare(query)
         const isQuery = /^(SELECT|PRAGMA\s+table_info)/i.test(trimmed)
         if (isQuery) {
           const rows = stmt.all(...bindings)
-          return { toArray: () => rows, rowsRead: rows.length, rowsWritten: 0, [Symbol.iterator]: () => rows[Symbol.iterator]() }
+          return {
+            toArray: () => rows,
+            raw: () => rows.map((r: Record<string, unknown>) => Object.values(r))[Symbol.iterator](),
+            rowsRead: rows.length,
+            rowsWritten: 0,
+            [Symbol.iterator]: () => rows[Symbol.iterator](),
+          }
         }
         const info = stmt.run(...bindings)
-        return { toArray: () => [], rowsRead: 0, rowsWritten: Number(info.changes ?? 0), [Symbol.iterator]: function* () {} }
+        return { toArray: () => [], raw: () => [][Symbol.iterator](), rowsRead: 0, rowsWritten: Number(info.changes ?? 0), [Symbol.iterator]: function* () {} }
       },
     },
     transactionSync<T>(fn: () => T): T {
@@ -386,7 +392,15 @@ test('DoSessionHandle: 2001-event chunking, 0-delay coalescing, idempotent 1-ret
     assert.equal(read.events.length, 2052)
     await h.close()
 
-    // 4. Streaming JSONL export matches exact event count
+    // 4. Verify x-dsh-rows-read reflects actual scanned rows (not lazy 1)
+    const metricsRes = await sdo.fetch(new Request(`http://do/v1/sessions/${id}/events?from=0&limit=2500`, {
+      headers: { 'x-dsh-metrics': '1' },
+    }))
+    assert.equal(metricsRes.status, 200)
+    const rowsRead = Number(metricsRes.headers.get('x-dsh-rows-read'))
+    assert.ok(rowsRead >= 2052, `expected x-dsh-rows-read >= 2052, got ${rowsRead}`)
+
+    // 5. Streaming JSONL export matches exact event count
     const exportRes = await sdo.fetch(new Request(`http://do/v1/sessions/${id}/export.jsonl`))
     assert.equal(exportRes.status, 200)
     const lines = (await exportRes.text()).trim().split('\n')

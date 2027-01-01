@@ -43,15 +43,21 @@ function makeSqliteStorage(db: any) {
         const trimmed = query.trim()
         if (bindings.length === 0 && trimmed.includes(';') && trimmed.split(';').filter((s) => s.trim()).length > 1) {
           db.exec(query)
-          return { toArray: () => [], rowsRead: 0, rowsWritten: 0, [Symbol.iterator]: function* () {} }
+          return { toArray: () => [], raw: () => [][Symbol.iterator](), rowsRead: 0, rowsWritten: 0, [Symbol.iterator]: function* () {} }
         }
         const stmt = db.prepare(query)
         if (/^(SELECT|PRAGMA\s+table_info)/i.test(trimmed)) {
           const rows = stmt.all(...bindings)
-          return { toArray: () => rows, rowsRead: rows.length, rowsWritten: 0, [Symbol.iterator]: () => rows[Symbol.iterator]() }
+          return {
+            toArray: () => rows,
+            raw: () => rows.map((r: Record<string, unknown>) => Object.values(r))[Symbol.iterator](),
+            rowsRead: rows.length,
+            rowsWritten: 0,
+            [Symbol.iterator]: () => rows[Symbol.iterator](),
+          }
         }
         const info = stmt.run(...bindings)
-        return { toArray: () => [], rowsRead: 0, rowsWritten: Number(info.changes ?? 0), [Symbol.iterator]: function* () {} }
+        return { toArray: () => [], raw: () => [][Symbol.iterator](), rowsRead: 0, rowsWritten: Number(info.changes ?? 0), [Symbol.iterator]: function* () {} }
       },
     },
     transactionSync<T>(fn: () => T): T {

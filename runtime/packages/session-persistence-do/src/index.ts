@@ -61,12 +61,30 @@ import { S2Client, S2Error, type SessionRecord } from '@tokenaissance/dsh-s2-cor
 
 const LEASE_MS = 30_000
 const DEFAULT_RENEW_INTERVAL_MS = 8_000
-const MAX_FRAME_EVENTS = 512
-const MAX_FRAME_BYTES = 1024 * 1024 // 1 MiB bounded coalescing/chunking window
-const READ_PAGE_LIMIT = 2_000
-const READ_MAX_BYTES = 2 * 1024 * 1024
+const MAX_FRAME_EVENTS = 2_000
+const MAX_FRAME_BYTES = 4 * 1024 * 1024 // 4 MiB aligned with SessionDO
+const READ_PAGE_LIMIT = 10_000
+const READ_MAX_BYTES = 4 * 1024 * 1024
 const LIST_PAGE_LIMIT = 500
 const encoder = new TextEncoder()
+
+function utf8ByteLength(s: string): number {
+  let bytes = 0
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c < 0x80) {
+      bytes += 1
+    } else if (c < 0x800) {
+      bytes += 2
+    } else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+      bytes += 4
+      i++
+    } else {
+      bytes += 3
+    }
+  }
+  return bytes
+}
 
 export interface Config {
   endpoint: string
@@ -372,7 +390,7 @@ export class DoSessionHandle implements SessionHandle {
       let takeCount = 0
       let takeBytes = 0
       while (takeCount < head.batch.length && takeCount < MAX_FRAME_EVENTS) {
-        const evBytes = encoder.encode(head.serialized[takeCount]!).byteLength
+        const evBytes = utf8ByteLength(head.serialized[takeCount]!)
         if (takeCount > 0 && takeBytes + evBytes > MAX_FRAME_BYTES) break
         takeBytes += evBytes
         takeCount++
@@ -465,7 +483,7 @@ export class DoSessionHandle implements SessionHandle {
 
     const serialized = batch.map((ev) => JSON.stringify(ev))
     let bytes = 0
-    for (const s of serialized) bytes += encoder.encode(s).byteLength
+    for (const s of serialized) bytes += utf8ByteLength(s)
     const startSeq = this.queuedNextSeq
     this.queuedNextSeq += batch.length
 
