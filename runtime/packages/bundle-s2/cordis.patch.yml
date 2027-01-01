@@ -1,5 +1,5 @@
-# S2 profile bundle: persistence out of the container.
-# Disables the shipped local providers, inserts the DO/R2/KV providers.
+# S2 profile bundle: persistence out of the container + disable unused host plugins.
+# Disables shipped local providers and inserts the DO/R2 S2 providers.
 - id: session-persistence-jsonl
   disabled: true
 - id: attachment-local
@@ -9,6 +9,23 @@
 - id: spill-local
   disabled: true
 - id: storage-json
+  disabled: true
+# Unused plugins in ephemeral S2 containers (speeds up cold start without patching DSH):
+- id: hmr
+  disabled: true
+- id: client-hmr
+  disabled: true
+- id: plugin-manager
+  disabled: true
+- id: tool-plugin-manager
+  disabled: true
+- id: plugin-package-inventory
+  disabled: true
+- id: otel
+  disabled: true
+- id: host-open-in-app
+  disabled: true
+- id: host-directory-picker-auto
   disabled: true
 - insert:
     - id: session-persistence-do
@@ -24,7 +41,16 @@
         token: !!js process.env.DSH_S2_TOKEN
     - id: credentials-kv
       name: '@tokenaissance/dsh-credentials-kv'
+      config:
+        endpoint: !!js process.env.DSH_S2_ENDPOINT
+        token: !!js process.env.DSH_S2_TOKEN
     - id: attachment-r2
       name: '@tokenaissance/dsh-attachment-r2'
+      config:
+        endpoint: !!js process.env.DSH_S2_ENDPOINT
+        token: !!js process.env.DSH_S2_TOKEN
     - id: spill-r2
       name: '@tokenaissance/dsh-spill-r2'
+      config:
+        endpoint: !!js process.env.DSH_S2_ENDPOINT
+        token: !!js process.env.DSH_S2_TOKEN
